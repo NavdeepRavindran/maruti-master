@@ -13,6 +13,7 @@ interface CelebrationItem {
   phone?: string;
   client_name?: string;
   client_id: string;
+  photo_url?: string;
   type: string;
 }
 interface Stats { today: number; thisWeek: number; thisMonth: number; total: number; }
@@ -178,14 +179,12 @@ export default function BirthdaysPage() {
   const [loading, setLoading] = useState(true);
   const [range, setRange] = useState("month");
   const [selectedPerson, setSelectedPerson] = useState<CelebrationItem|null>(null);
-  const [faithFilter, setFaithFilter] = useState("all");
   const [selectedTemplate, setSelectedTemplate] = useState<Template>(BIRTHDAY_TEMPLATES[0]);
   const [message, setMessage] = useState(BIRTHDAY_MESSAGES[0]);
   const [senderName, setSenderName] = useState("Sampath Kumar");
   const [generating, setGenerating] = useState(false);
   const [shareStatus, setShareStatus] = useState<"idle"|"success"|"error">("idle");
   const [clientPhoto, setClientPhoto] = useState<string|null>(null);
-  const photoInputRef = useRef<HTMLInputElement>(null);
   const [blessingDropdownOpen, setBlessingDropdownOpen] = useState(false);
   const blessingDropdownRef = useRef<HTMLDivElement>(null);
 
@@ -203,7 +202,7 @@ export default function BirthdaysPage() {
 
   const templates = activeTab==="birthdays" ? BIRTHDAY_TEMPLATES : ANNIVERSARY_TEMPLATES;
   const messages  = activeTab==="birthdays" ? BIRTHDAY_MESSAGES  : ANNIVERSARY_MESSAGES;
-  const filteredTemplates = faithFilter==="all" ? templates : templates.filter(t=>t.faith===faithFilter);
+  const filteredTemplates = templates;
 
   // Consolidated useEffect with AbortController for race-conditions
   useEffect(() => {
@@ -277,18 +276,9 @@ export default function BirthdaysPage() {
     setSelectedPerson(person);
     setSelectedTemplate(tpls[0]);
     setMessage(activeTab==="birthdays" ? BIRTHDAY_MESSAGES[0] : ANNIVERSARY_MESSAGES[0]);
-    setFaithFilter("all");
     setShareStatus("idle");
-    setClientPhoto(null);
+    setClientPhoto(person.photo_url || null);
     setBlessingDropdownOpen(false);
-  };
-
-  const handlePhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const f = e.target.files?.[0];
-    if (!f) return;
-    const reader = new FileReader();
-    reader.onload = ev => setClientPhoto(ev.target?.result as string);
-    reader.readAsDataURL(f);
   };
 
   // ── Canvas generation ────────────────────────────────────────────────────
@@ -352,14 +342,19 @@ export default function BirthdaysPage() {
 
   ctx.save();
   ctx.beginPath(); ctx.arc(photoX,photoY,photoR,0,Math.PI*2); ctx.clip();
+  let photoDrawn = false;
   if (clientPhoto) {
-    await new Promise<void>(res=>{
+    photoDrawn = await new Promise<boolean>(res=>{
       const img=new Image();
-      img.onload=()=>{ ctx.drawImage(img,photoX-photoR,photoY-photoR,photoR*2,photoR*2); res(); };
-      img.onerror=()=>res();
+      if (!clientPhoto.startsWith("data:")) {
+        img.crossOrigin="anonymous";
+      }
+      img.onload=()=>{ ctx.drawImage(img,photoX-photoR,photoY-photoR,photoR*2,photoR*2); res(true); };
+      img.onerror=()=>res(false);
       img.src=clientPhoto;
     });
-  } else {
+  }
+  if (!photoDrawn) {
     const ig=ctx.createLinearGradient(photoX-photoR,photoY-photoR,photoX+photoR,photoY+photoR);
     ig.addColorStop(0,tpl.accent+"cc"); ig.addColorStop(1,tpl.bg2);
     ctx.fillStyle=ig; ctx.fillRect(photoX-photoR,photoY-photoR,photoR*2,photoR*2);
@@ -1487,7 +1482,7 @@ export default function BirthdaysPage() {
         {/* Header */}
         <div className="section-hdr">
           <h1 className="section-title">Outreach &amp; <em>Engagement</em></h1>
-          <p className="section-sub">Bilingual greetings · Hindu · Muslim · Christian · 20 templates each</p>
+          <p className="section-sub">Bilingual greetings · {templates.length} templates available</p>
         </div>
 
         {/* Tab switcher */}
@@ -1601,7 +1596,15 @@ export default function BirthdaysPage() {
 
                 {/* Person info */}
                 <div className="person-card">
-                  <div className="person-avatar">{activeTab==="birthdays"?"🎂":"💍"}</div>
+                  {clientPhoto ? (
+                    <img
+                      src={clientPhoto}
+                      alt={selectedPerson.name}
+                      className="photo-thumb"
+                    />
+                  ) : (
+                    <div className="person-avatar">{activeTab==="birthdays"?"🎂":"💍"}</div>
+                  )}
                   <div>
                     <div className="person-name">{selectedPerson.name}</div>
                     <div className="person-meta">
@@ -1609,35 +1612,6 @@ export default function BirthdaysPage() {
                     </div>
                     {selectedPerson.phone&&<div className="person-phone">📞 {selectedPerson.phone}</div>}
                   </div>
-                </div>
-
-                {/* ── Photo upload ── */}
-                <div>
-                  <label className="field-label">Client Photo</label>
-                  <label className="photo-zone">
-                    <div className="photo-zone-inner">
-                      {clientPhoto
-                        ? <img src={clientPhoto} alt="Client" className="photo-thumb"/>
-                        : <div className="photo-placeholder">📷</div>
-                      }
-                      <div style={{flex:1,minWidth:0}}>
-                        <div className="photo-cta-title">
-                          {clientPhoto?"Photo added — looks great!":"Upload client photo"}
-                        </div>
-                        <div className="photo-cta-sub">
-                          {clientPhoto?"Appears as circle on the card · tap to change":"Shown as a circular portrait on the card"}
-                        </div>
-                      </div>
-                      {clientPhoto&&<span className="photo-change-chip">Change</span>}
-                    </div>
-                    <input
-                      ref={photoInputRef}
-                      type="file"
-                      accept="image/*"
-                      style={{display:"none"}}
-                      onChange={handlePhotoChange}
-                    />
-                  </label>
                 </div>
 
                 {/* Tamil preview chip */}
@@ -1650,22 +1624,6 @@ export default function BirthdaysPage() {
                 >
                   <div className="tamil-wish-text" style={{color:selectedTemplate.accent}}>{selectedTemplate.tamilWish}</div>
                   <div className="tamil-sub-text" style={{color:selectedTemplate.textSub}}>{selectedTemplate.tamilSub}</div>
-                </div>
-
-                {/* Faith filter */}
-                <div>
-                  <label className="field-label">Filter by Faith</label>
-                  <div className="faith-pills">
-                    {FAITH_FILTERS.map(f=>(
-                      <button
-                        key={f.id}
-                        className={`faith-pill${faithFilter===f.id?" active":""}`}
-                        onClick={()=>setFaithFilter(f.id)}
-                      >
-                        {f.icon} {f.label}
-                      </button>
-                    ))}
-                  </div>
                 </div>
 
                 {/* Template picker */}
@@ -1687,7 +1645,6 @@ export default function BirthdaysPage() {
                           }}
                         />
                         <span className="template-name">{t.emoji} {t.name}</span>
-                        <span className="template-faith">{t.faith}</span>
                       </button>
                     ))}
                   </div>

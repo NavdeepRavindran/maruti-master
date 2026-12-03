@@ -14,6 +14,7 @@ interface BirthdayEntry {
   client_name?: string;
   client_id: string;
   family_member_id?: string;
+  photo_url?: string;
   type: string;
 }
 
@@ -60,7 +61,7 @@ export async function GET(request: Request) {
     try {
       const { data: fData, error: fErr } = await supabaseAdmin
         .from("family_members")
-        .select("id, client_id, name, date_of_birth, relationship, phone, clients(name)")
+        .select("id, client_id, name, date_of_birth, relationship, phone, photo_url, clients(name)")
         .not("date_of_birth", "is", null)
         .order("name");
 
@@ -69,7 +70,7 @@ export async function GET(request: Request) {
       } else {
         const { data: fDataFallback } = await supabaseAdmin
           .from("family_members")
-          .select("id, client_id, name, date_of_birth, relationship, phone")
+          .select("id, client_id, name, date_of_birth, relationship, phone, photo_url")
           .not("date_of_birth", "is", null);
         if (fDataFallback) familyMembers = fDataFallback;
       }
@@ -85,6 +86,7 @@ export async function GET(request: Request) {
         relationship: "Client (Self)",
         phone: client.phone,
         client_id: client.id,
+        photo_url: client.profile_pic || "",
         type: "client",
       });
     }
@@ -104,6 +106,7 @@ export async function GET(request: Request) {
         client_name: formattedParentName,
         client_id: fm.client_id,
         family_member_id: fm.id,
+        photo_url: fm.photo_url || "",
         type: "family_member",
       });
     }

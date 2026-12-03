@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { normalizeDocCategory } from "@/lib/docCategories";
 
 interface DocData {
   id: string;
@@ -30,43 +31,36 @@ interface CategoryConfig {
 
 const DEFAULT_CATEGORIES: CategoryConfig[] = [
   {
-    key: "KYC / Identity",
-    label: "KYC & Identity",
+    key: "CKYC",
+    label: "CKYC",
     color: "#7c3aed",
     bg: "#f5f3ff",
     borderColor: "#ddd6fe",
   },
   {
-    key: "Policy Documents",
-    label: "Policy Documents",
+    key: "Life Insurance",
+    label: "Life Insurance",
     color: "#2563eb",
     bg: "#eff6ff",
     borderColor: "#bfdbfe",
   },
   {
-    key: "Financial / Tax",
-    label: "Financial & Tax",
-    color: "#d97706",
-    bg: "#fffbeb",
-    borderColor: "#fde68a",
-  },
-  {
-    key: "Health Records",
-    label: "Health Records",
+    key: "Medical Insurance",
+    label: "Medical Insurance",
     color: "#16a34a",
     bg: "#f0fdf4",
     borderColor: "#bbf7d0",
   },
   {
-    key: "Vehicle RC / Insurance",
-    label: "Vehicle & Auto",
+    key: "General Insurance",
+    label: "General Insurance",
     color: "#0891b2",
     bg: "#ecfeff",
     borderColor: "#a5f3fc",
   },
   {
     key: "Others",
-    label: "General / Others",
+    label: "Others",
     color: "#64748b",
     bg: "#f8fafc",
     borderColor: "#e2e8f0",
@@ -86,28 +80,15 @@ const PRESET_PALETTES = [
 let dynamicCategories: CategoryConfig[] = [...DEFAULT_CATEGORIES];
 
 const getCat = (key?: string) => {
-  if (!key) return dynamicCategories.find(c => c.key === "Others") || DEFAULT_CATEGORIES[5];
-  const found = dynamicCategories.find(c => c.key.toLowerCase() === key.toLowerCase());
-  if (found) return found;
-  if (/kyc|aadhaar|pan|identity/i.test(key)) return DEFAULT_CATEGORIES[0];
-  if (/policy|insurance|premium/i.test(key)) return DEFAULT_CATEGORIES[1];
-  if (/financial|tax|form 16|itr|salary|bank/i.test(key)) return DEFAULT_CATEGORIES[2];
-  if (/health|medical|hospital/i.test(key)) return DEFAULT_CATEGORIES[3];
-  if (/vehicle|motor|rc|car|bike/i.test(key)) return DEFAULT_CATEGORIES[4];
-  return {
-    key: key,
-    label: key,
-    color: "#64748b",
-    bg: "#f8fafc",
-    borderColor: "#e2e8f0",
-  };
+  const canonical = normalizeDocCategory(key);
+  return dynamicCategories.find(c => c.key === canonical) || DEFAULT_CATEGORIES.find(c => c.key === canonical) || DEFAULT_CATEGORIES[4];
 };
 
 function CategoryIcon({ category, size = 18, color }: { category?: string; size?: number; color?: string }) {
   const c = color || "currentColor";
   const catKey = getCat(category).key;
   switch (catKey) {
-    case "KYC / Identity":
+    case "CKYC":
       return (
         <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={c} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <rect x="3" y="4" width="18" height="16" rx="3" />
@@ -117,7 +98,7 @@ function CategoryIcon({ category, size = 18, color }: { category?: string; size?
           <path d="M7 16c0-1.5 1.5-2 3-2s3 .5 3 2" />
         </svg>
       );
-    case "Policy Documents":
+    case "Life Insurance":
       return (
         <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={c} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
@@ -127,26 +108,16 @@ function CategoryIcon({ category, size = 18, color }: { category?: string; size?
           <polyline points="10 9 9 9 8 9" />
         </svg>
       );
-    case "Financial / Tax":
-      return (
-        <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={c} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <line x1="12" y1="1" x2="12" y2="23" />
-          <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
-        </svg>
-      );
-    case "Health Records":
+    case "Medical Insurance":
       return (
         <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={c} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <path d="M22 12h-4l-3 9L9 3l-3 9H2" />
         </svg>
       );
-    case "Vehicle RC / Insurance":
+    case "General Insurance":
       return (
         <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={c} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2" />
-          <circle cx="7" cy="17" r="2" />
-          <path d="M9 17h6" />
-          <circle cx="17" cy="17" r="2" />
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
         </svg>
       );
     case "Others":

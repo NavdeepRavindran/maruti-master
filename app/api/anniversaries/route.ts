@@ -9,6 +9,7 @@ interface AnniversaryEntry {
   phone?: string;
   client_name?: string;
   client_id: string;
+  photo_url?: string;
   type: string;
 }
 
@@ -62,6 +63,7 @@ export async function GET(request: Request) {
           relationship: "Client",
           phone: client.phone,
           client_id: client.id,
+          photo_url: client.profile_pic || "",
           type: "client",
         });
       }

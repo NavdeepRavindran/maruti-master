@@ -66,11 +66,10 @@ export default function SettingsPage() {
   });
 
   const [categories, setCategories] = useState<string[]>([
-    "Policy Documents",
-    "KYC / Identity",
-    "Health Records",
-    "Vehicle RC / Insurance",
-    "Financial / Tax",
+    "CKYC",
+    "Life Insurance",
+    "Medical Insurance",
+    "General Insurance",
     "Others",
   ]);
 
