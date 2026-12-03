@@ -13,6 +13,7 @@ interface CelebrationItem {
   phone?: string;
   client_name?: string;
   client_id: string;
+  family_member_id?: string;
   photo_url?: string;
   type: string;
 }
@@ -185,6 +186,7 @@ export default function BirthdaysPage() {
   const [generating, setGenerating] = useState(false);
   const [shareStatus, setShareStatus] = useState<"idle"|"success"|"error">("idle");
   const [clientPhoto, setClientPhoto] = useState<string|null>(null);
+  const photoInputRef = useRef<HTMLInputElement>(null);
   const [blessingDropdownOpen, setBlessingDropdownOpen] = useState(false);
   const blessingDropdownRef = useRef<HTMLDivElement>(null);
 
@@ -279,6 +281,34 @@ export default function BirthdaysPage() {
     setShareStatus("idle");
     setClientPhoto(person.photo_url || null);
     setBlessingDropdownOpen(false);
+    if (photoInputRef.current) photoInputRef.current.value = "";
+
+    // Fallback: if photo_url wasn't present on the list item, fetch from client record
+    if (!person.photo_url && person.client_id) {
+      fetch(`/api/clients/${person.client_id}`)
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (!data) return;
+          if (person.type === "client") {
+            const pic = data.client?.profile_pic || data.client?.photo_url;
+            if (pic) setClientPhoto(pic);
+          } else if (person.type === "family_member" && person.family_member_id) {
+            const fm = (data.family_members || []).find(
+              (m: any) => m.id === person.family_member_id
+            );
+            if (fm?.photo_url) setClientPhoto(fm.photo_url);
+          }
+        })
+        .catch(() => {});
+    }
+  };
+
+  const handlePhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    const reader = new FileReader();
+    reader.onload = ev => setClientPhoto(ev.target?.result as string);
+    reader.readAsDataURL(f);
   };
 
   // ── Canvas generation ────────────────────────────────────────────────────
@@ -1612,6 +1642,43 @@ export default function BirthdaysPage() {
                     </div>
                     {selectedPerson.phone&&<div className="person-phone">📞 {selectedPerson.phone}</div>}
                   </div>
+                </div>
+
+                {/* ── Photo upload (default profile photo for client, manual upload for all) ── */}
+                <div>
+                  <label className="field-label">
+                    {selectedPerson.type === "client" ? "Client Photo" : "Family Member Photo"}
+                  </label>
+                  <label className="photo-zone">
+                    <div className="photo-zone-inner">
+                      {clientPhoto
+                        ? <img src={clientPhoto} alt={selectedPerson.name} className="photo-thumb"/>
+                        : <div className="photo-placeholder">📷</div>
+                      }
+                      <div style={{flex:1,minWidth:0}}>
+                        <div className="photo-cta-title">
+                          {clientPhoto
+                            ? "Photo ready — looks great!"
+                            : selectedPerson.type === "client"
+                              ? "Upload client photo"
+                              : "Upload family member photo"}
+                        </div>
+                        <div className="photo-cta-sub">
+                          {clientPhoto
+                            ? "Appears as circle on the card · tap to change"
+                            : "Shown as a circular portrait on the card"}
+                        </div>
+                      </div>
+                      {clientPhoto && <span className="photo-change-chip">Change</span>}
+                    </div>
+                    <input
+                      ref={photoInputRef}
+                      type="file"
+                      accept="image/*"
+                      style={{display:"none"}}
+                      onChange={handlePhotoChange}
+                    />
+                  </label>
                 </div>
 
                 {/* Tamil preview chip */}
