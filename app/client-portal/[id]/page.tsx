@@ -93,6 +93,7 @@ export default function ClientPortalDashboard() {
   const [client, setClient] = useState<ClientData | null>(null);
   const [loading, setLoading] = useState(true);
   const [selectedMemberId, setSelectedMemberId] = useState<string>("self");
+  const [openFolders, setOpenFolders] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     fetchClientData();
@@ -665,58 +666,82 @@ export default function ClientPortalDashboard() {
                 </p>
               </div>
             ) : (
-              <div className="space-y-4">
-                {groupDocsByCategory(currentMemberDocs).map(({ category, meta, docs: catDocs }) => (
-                  <div key={category} className="rounded-2xl border border-slate-200/80 bg-slate-50/40 overflow-hidden">
-                    <div className="px-4 py-2.5 bg-white border-b border-slate-100 flex items-center justify-between">
-                      <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${meta.badgeClass}`}>
-                        {meta.label}
-                      </span>
-                      <span className="text-[11px] font-bold text-slate-500">
-                        {catDocs.length} {catDocs.length === 1 ? "doc" : "docs"}
-                      </span>
-                    </div>
-                    <div className="p-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                      {catDocs.map((doc) => (
-                        <div
-                          key={doc.id}
-                          className="p-3.5 rounded-2xl border border-slate-200/90 hover:border-[#005A87] hover:shadow-xs transition-all group bg-white flex items-center justify-between gap-3"
-                        >
-                          <div className="flex items-center gap-3 min-w-0">
-                            <div className="w-10 h-10 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-center shrink-0 group-hover:bg-blue-50 transition-colors">
-                              <DocTypeIcon type={doc.file_type} />
-                            </div>
-                            <div className="min-w-0">
-                              <h4 className="font-bold text-slate-800 text-[13px] truncate group-hover:text-[#005A87] transition-colors" title={doc.name}>
-                                {doc.name}
-                              </h4>
-                              <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
-                                <span className="inline-block px-1.5 py-0.5 bg-blue-50 text-[#005A87] text-[9px] font-bold uppercase tracking-wider rounded border border-blue-100 shrink-0">
-                                  {normalizeDocCategory(doc.category)}
-                                </span>
-                                <span className="text-[10px] font-medium text-slate-400 shrink-0">
-                                  {formatSize(doc.file_size)} · {formatDate(doc.created_at)}
-                                </span>
-                              </div>
-                            </div>
-                          </div>
-
-                          <a
-                            href={doc.file_url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="w-8 h-8 rounded-xl bg-slate-50 text-slate-500 hover:bg-[#005A87] hover:text-white transition-all border border-slate-200 flex items-center justify-center shrink-0 cursor-pointer shadow-2xs"
-                            title="View / Download"
-                          >
-                            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
-                              <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-                            </svg>
-                          </a>
+              <div className="space-y-2.5">
+                {groupDocsByCategory(currentMemberDocs).map(({ category, meta, docs: catDocs }) => {
+                  const folderKey = `${selectedMemberId}:${category}`;
+                  const isOpen = Boolean(openFolders[folderKey]);
+                  return (
+                    <div key={category} className="rounded-2xl border border-slate-200/80 bg-slate-50/40 overflow-hidden">
+                      <button
+                        type="button"
+                        onClick={() => setOpenFolders((prev) => ({ ...prev, [folderKey]: !prev[folderKey] }))}
+                        className="w-full px-4 py-3 bg-white hover:bg-slate-50/80 flex items-center justify-between transition-colors cursor-pointer"
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <span className="text-base">{isOpen ? "📂" : "📁"}</span>
+                          <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${meta.badgeClass}`}>
+                            {meta.label}
+                          </span>
                         </div>
-                      ))}
+                        <div className="flex items-center gap-2">
+                          <span className="text-[11px] font-bold text-slate-500">
+                            {catDocs.length} {catDocs.length === 1 ? "doc" : "docs"}
+                          </span>
+                          <svg
+                            className={`w-4 h-4 text-slate-400 transition-transform ${isOpen ? "rotate-180" : ""}`}
+                            fill="none"
+                            viewBox="0 0 24 24"
+                            stroke="currentColor"
+                            strokeWidth={2}
+                          >
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+                          </svg>
+                        </div>
+                      </button>
+                      {isOpen && (
+                        <div className="p-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 border-t border-slate-100">
+                          {catDocs.map((doc) => (
+                            <div
+                              key={doc.id}
+                              className="p-3.5 rounded-2xl border border-slate-200/90 hover:border-[#005A87] hover:shadow-xs transition-all group bg-white flex items-center justify-between gap-3"
+                            >
+                              <div className="flex items-center gap-3 min-w-0">
+                                <div className="w-10 h-10 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-center shrink-0 group-hover:bg-blue-50 transition-colors">
+                                  <DocTypeIcon type={doc.file_type} />
+                                </div>
+                                <div className="min-w-0">
+                                  <h4 className="font-bold text-slate-800 text-[13px] truncate group-hover:text-[#005A87] transition-colors" title={doc.name}>
+                                    {doc.name}
+                                  </h4>
+                                  <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                                    <span className="inline-block px-1.5 py-0.5 bg-blue-50 text-[#005A87] text-[9px] font-bold uppercase tracking-wider rounded border border-blue-100 shrink-0">
+                                      {normalizeDocCategory(doc.category)}
+                                    </span>
+                                    <span className="text-[10px] font-medium text-slate-400 shrink-0">
+                                      {formatSize(doc.file_size)} · {formatDate(doc.created_at)}
+                                    </span>
+                                  </div>
+                                </div>
+                              </div>
+
+                              <a
+                                href={doc.file_url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="w-8 h-8 rounded-xl bg-slate-50 text-slate-500 hover:bg-[#005A87] hover:text-white transition-all border border-slate-200 flex items-center justify-center shrink-0 cursor-pointer shadow-2xs"
+                                title="View / Download"
+                              >
+                                <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+                                  <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                                </svg>
+                              </a>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>

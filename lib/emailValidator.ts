@@ -1,8 +1,7 @@
 /**
- * Strict Gmail Validator
- * Restricts email inputs strictly to valid @gmail.com addresses.
- * Rejects invalid domains (e.g. @snsct.or, @yahoo.com), typo domains (@gmial.com, @gamil.com),
- * invalid extensions (@gmail.co, @gmail.con), and enforces Gmail username rules.
+ * General Email Validator
+ * Validates standard email addresses across all valid domains (gmail.com, yahoo.com,
+ * outlook.com, custom/corporate domains, etc.) and offers typo suggestions for common mistakes.
  */
 
 export interface EmailValidationResult {
@@ -11,6 +10,26 @@ export interface EmailValidationResult {
   suggestion?: string;
 }
 
+const DOMAIN_TYPOS: Record<string, string> = {
+  "gmial.com": "gmail.com",
+  "gamil.com": "gmail.com",
+  "gmaill.com": "gmail.com",
+  "gmai.com": "gmail.com",
+  "gmal.com": "gmail.com",
+  "gmil.com": "gmail.com",
+  "gmeil.com": "gmail.com",
+  "gmail.con": "gmail.com",
+  "gmail.co": "gmail.com",
+  "gmail.cm": "gmail.com",
+  "yaho.com": "yahoo.com",
+  "yahooo.com": "yahoo.com",
+  "yahoo.con": "yahoo.com",
+  "outlok.com": "outlook.com",
+  "outllok.com": "outlook.com",
+  "hotmial.com": "hotmail.com",
+  "hotmal.com": "hotmail.com",
+};
+
 export function validateEmail(emailInput?: string | null): EmailValidationResult {
   if (!emailInput || !emailInput.trim()) {
     return { isValid: false, error: "Email address is required." };
@@ -18,7 +37,7 @@ export function validateEmail(emailInput?: string | null): EmailValidationResult
 
   const email = emailInput.trim().toLowerCase();
 
-  // 1. Whitespace checks
+  // 1. Whitespace check
   if (/\s/.test(email)) {
     return { isValid: false, error: "Email address cannot contain spaces." };
   }
@@ -28,94 +47,63 @@ export function validateEmail(emailInput?: string | null): EmailValidationResult
   if (atParts.length !== 2) {
     return {
       isValid: false,
-      error: atParts.length === 1
-        ? "Email is missing '@' symbol. Please enter a valid Gmail address (e.g. username@gmail.com)."
-        : "Email cannot contain multiple '@' symbols.",
-      suggestion: atParts.length === 1 && email.length >= 3 ? `${email}@gmail.com` : undefined,
+      error:
+        atParts.length === 1
+          ? "Email is missing '@' symbol (e.g. name@example.com)."
+          : "Email cannot contain multiple '@' symbols.",
     };
   }
 
   const [localPart, domainPart] = atParts;
 
-  // 3. Local part (username) validation
+  // 3. Local part validation
   if (!localPart) {
-    return { isValid: false, error: "Gmail username (before @) cannot be empty." };
+    return { isValid: false, error: "Email username (before @) cannot be empty." };
   }
 
   if (localPart.startsWith(".") || localPart.endsWith(".")) {
-    return { isValid: false, error: "Gmail username cannot start or end with a period." };
+    return { isValid: false, error: "Email username cannot start or end with a period." };
   }
 
   if (localPart.includes("..")) {
-    return { isValid: false, error: "Gmail username cannot contain consecutive dots (..)." };
+    return { isValid: false, error: "Email username cannot contain consecutive dots (..)." };
   }
 
-  // Gmail usernames only allow letters, numbers, and periods
-  if (!/^[a-z0-9.]+$/.test(localPart)) {
+  if (!/^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+$/.test(localPart)) {
     return {
       isValid: false,
-      error: "Gmail usernames can only contain letters (a-z), numbers (0-9), and periods (.).",
+      error: "Email username contains invalid characters.",
     };
   }
 
-  // Clean length excluding dots
-  const cleanLength = localPart.replace(/\./g, "").length;
-  if (cleanLength < 6) {
+  // 4. Domain validation
+  if (!domainPart || !domainPart.includes(".")) {
     return {
       isValid: false,
-      error: "Gmail username must be at least 6 characters long.",
-      suggestion: `${localPart}@gmail.com`,
+      error: "Please enter a valid email domain (e.g. @gmail.com, @yahoo.com).",
     };
   }
 
-  if (cleanLength > 30) {
+  if (domainPart.startsWith(".") || domainPart.endsWith(".") || domainPart.includes("..")) {
+    return { isValid: false, error: "Invalid email domain format." };
+  }
+
+  if (DOMAIN_TYPOS[domainPart]) {
+    const fixed = DOMAIN_TYPOS[domainPart];
     return {
       isValid: false,
-      error: "Gmail username cannot exceed 30 characters.",
+      error: `Spelling typo in '@${domainPart}'. Did you mean '@${fixed}'?`,
+      suggestion: `${localPart}@${fixed}`,
     };
   }
 
-  // 4. Strict Domain validation: MUST strictly be "gmail.com"
-  if (domainPart !== "gmail.com") {
-    // Specific friendly messages for common variations
-    if (
-      domainPart === "gmail.co" ||
-      domainPart === "gmail.con" ||
-      domainPart === "gmail.in" ||
-      domainPart === "gmail.co.in" ||
-      domainPart === "gmail.cm" ||
-      domainPart === "gmail.net" ||
-      domainPart === "gmail.org" ||
-      domainPart.startsWith("gmail.")
-    ) {
-      return {
-        isValid: false,
-        error: `Invalid domain '@${domainPart}'. Gmail addresses must end strictly with '@gmail.com'.`,
-        suggestion: `${localPart}@gmail.com`,
-      };
-    }
-
-    if (
-      domainPart === "gmial.com" ||
-      domainPart === "gamil.com" ||
-      domainPart === "gmaill.com" ||
-      domainPart === "gmai.com" ||
-      domainPart === "gmal.com" ||
-      domainPart === "gmil.com" ||
-      domainPart === "gmeil.com"
-    ) {
-      return {
-        isValid: false,
-        error: `Spelling typo in '@${domainPart}'. Did you mean '@gmail.com'?`,
-        suggestion: `${localPart}@gmail.com`,
-      };
-    }
-
-    return {
-      isValid: false,
-      error: `Invalid email domain '@${domainPart}'. Only '@gmail.com' addresses are allowed.`,
-      suggestion: `${localPart}@gmail.com`,
-    };
+  const domainLabels = domainPart.split(".");
+  const tld = domainLabels[domainLabels.length - 1];
+  if (
+    domainLabels.some((lbl) => !lbl || !/^[a-z0-9-]+$/.test(lbl) || lbl.startsWith("-") || lbl.endsWith("-")) ||
+    !/^[a-z]{2,}$/.test(tld)
+  ) {
+    return { isValid: false, error: "Please enter a valid email domain." };
   }
 
   return { isValid: true };
@@ -127,5 +115,5 @@ export function isValidEmail(email?: string | null): boolean {
 
 export function getEmailError(email?: string | null): string | null {
   const res = validateEmail(email);
-  return res.isValid ? null : (res.error || "Invalid Gmail address");
+  return res.isValid ? null : res.error || "Invalid email address";
 }

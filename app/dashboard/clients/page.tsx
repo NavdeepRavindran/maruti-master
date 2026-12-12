@@ -16,6 +16,7 @@ import {
   isValidDateYear,
 } from "@/lib/formatUtils";
 import { validateEmail, getEmailError } from "@/lib/emailValidator";
+import { DOC_CATEGORIES, normalizeDocCategory } from "@/lib/docCategories";
 
 export interface FormFamilyMember {
   id?: string;
@@ -155,6 +156,13 @@ export default function ClientsPage() {
 
   const [formData, setForm]         = useState(defaultForm);
   const [familyMembers, setFamilyMembers] = useState<FormFamilyMember[]>([]);
+  const [queuedDocs, setQueuedDocs] = useState<Array<{ name: string; category: string; file: File }>>([]);
+  const [existingDocs, setExistingDocs] = useState<any[]>([]);
+  const [editingDocId, setEditingDocId] = useState<string | null>(null);
+  const [editingDocDraft, setEditingDocDraft] = useState<{ name: string; category: string }>({ name: "", category: "CKYC" });
+  const [docDraft, setDocDraft] = useState<{ name: string; category: string; file: File | null }>({ name: "", category: "CKYC", file: null });
+  const modalDocInputRef = useRef<HTMLInputElement>(null);
+  const initialEditSnapshotRef = useRef<string | null>(null);
   const [saving, setSaving]         = useState(false);
   const [total, setTotal]           = useState(0);
   const [modalError, setModalError] = useState<string | null>(null);
@@ -172,6 +180,19 @@ export default function ClientsPage() {
   const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
 
   const requestCloseModal = () => {
+    if (editingClient) {
+      const currentSnap = JSON.stringify({ formData, familyMembers });
+      const isDirty =
+        queuedDocs.length > 0 ||
+        (initialEditSnapshotRef.current !== null && initialEditSnapshotRef.current !== currentSnap);
+      if (isDirty) {
+        setShowDiscardConfirm(true);
+      } else {
+        closeModal();
+      }
+      return;
+    }
+
     const hasContent = Boolean(
       formData.name ||
       formData.surname ||
@@ -180,7 +201,7 @@ export default function ClientsPage() {
       formData.date_of_birth ||
       formData.pinCode ||
       familyMembers.length > 0 ||
-      editingClient
+      queuedDocs.length > 0
     );
     if (hasContent) {
       setShowDiscardConfirm(true);
@@ -501,6 +522,23 @@ setForm(prev => ({
         }
       }
 
+      // Upload any queued documents attached during New Client / Edit Client
+      if (targetClientId && queuedDocs.length > 0) {
+        const { token: docToken } = await getAuthTokenAndHeaders();
+        for (const qd of queuedDocs) {
+          const fd = new FormData();
+          fd.append("file", qd.file);
+          fd.append("client_id", targetClientId);
+          fd.append("name", qd.name.trim() || qd.file.name);
+          fd.append("category", qd.category || "Others");
+          await fetch("/api/documents", {
+            method: "POST",
+            headers: docToken ? { Authorization: `Bearer ${docToken}` } : {},
+            body: fd,
+          }).catch(() => {});
+        }
+      }
+
       closeModal();
       await fetchClients();
       await fetchAllClientsSummary();
@@ -645,7 +683,7 @@ setForm(prev => ({
 
     const { firstName, surname } = formatClientDisplayName(c.name, c.surname);
 
-    setForm({
+    const initialForm = {
       name: firstName,
       surname: surname,
       phone: c.phone || "",
@@ -668,31 +706,45 @@ setForm(prev => ({
       notes: c.notes || "",
       status: c.status || "Active",
       profile_pic: c.profile_pic || "",
-    });
+    };
+
+    setForm(initialForm);
+    setQueuedDocs([]);
+    setExistingDocs([]);
+    setEditingDocId(null);
+    initialEditSnapshotRef.current = JSON.stringify({ formData: initialForm, familyMembers: [] });
 
     // Open modal immediately so user sees zero delay
     setShowAdd(true);
 
-    // Also load family members for this client in background
+    // Load family members and existing documents for this client in background
     try {
       const { token, headers } = await getAuthTokenAndHeaders();
-      if (token) {
-        const res = await fetch(`/api/clients/${c.id}/family`, {
-          headers,
-        });
-        if (res.ok) {
-          const data = await res.json();
-          const rawFm = data.family_members || [];
-          setFamilyMembers(rawFm.map((fm: any) => ({
-            id: fm.id,
-            name: fm.name || "",
-            relationship: fm.relationship || "",
-            date_of_birth: fm.date_of_birth || "",
-            phone: fm.phone || "",
-            email: fm.email || "",
-            occupation: fm.occupation || "",
-          })));
-        }
+      const [famRes, clientRes] = await Promise.all([
+        token ? fetch(`/api/clients/${c.id}/family`, { headers }) : Promise.resolve(null),
+        fetch(`/api/clients/${c.id}`, { headers }),
+      ]);
+
+      let loadedFm: FormFamilyMember[] = [];
+      if (famRes && famRes.ok) {
+        const data = await famRes.json();
+        const rawFm = data.family_members || [];
+        loadedFm = rawFm.map((fm: any) => ({
+          id: fm.id,
+          name: fm.name || "",
+          relationship: fm.relationship || "",
+          date_of_birth: fm.date_of_birth || "",
+          phone: fm.phone || "",
+          email: fm.email || "",
+          occupation: fm.occupation || "",
+        }));
+        setFamilyMembers(loadedFm);
+      }
+      initialEditSnapshotRef.current = JSON.stringify({ formData: initialForm, familyMembers: loadedFm });
+
+      if (clientRes.ok) {
+        const cData = await clientRes.json();
+        setExistingDocs(cData.documents || []);
       }
     } catch {
       setFamilyMembers([]);
@@ -705,7 +757,13 @@ setForm(prev => ({
     setModalError(null);
     setForm(defaultForm);
     setFamilyMembers([]);
+    setQueuedDocs([]);
+    setExistingDocs([]);
+    setEditingDocId(null);
+    setDocDraft({ name: "", category: "CKYC", file: null });
+    initialEditSnapshotRef.current = null;
     if (fileInputRef.current) fileInputRef.current.value = "";
+    if (modalDocInputRef.current) modalDocInputRef.current.value = "";
   };
 
   const formatDob = (d: string) => formatDate(d);
@@ -1446,12 +1504,12 @@ setForm(prev => ({
               </div>
 
               <div>
-                <label className={labelCls}>Email (Gmail) <span className="text-[#EF4444]">*</span></label>
+                <label className={labelCls}>Email <span className="text-[#EF4444]">*</span></label>
                 <input
                   type="email"
                   value={formData.email}
                   onChange={e => setForm({...formData, email: e.target.value})}
-                  placeholder="client@gmail.com"
+                  placeholder="client@example.com"
                   className={`${inputCls} ${
                     !editingClient && isDuplicateEmail
                       ? "!border-red-400 !bg-red-50/30 text-red-900"
@@ -1805,6 +1863,229 @@ setForm(prev => ({
                         </div>
                       </div>
                     ))}
+                  </div>
+                )}
+              </div>
+
+              {/* ── Documents Section (Add during create, View & Edit during edit) ── */}
+              <div className="border border-slate-200/80 bg-slate-50/50 rounded-2xl p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h3 className="text-xs font-bold text-[#1F2937] uppercase tracking-wider">Documents</h3>
+                    <p className="text-[11px] text-[#6B7280]">
+                      {editingClient ? "View, edit, or upload documents for this client" : "Attach KYC or policy documents while creating client"}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Add New Document Row */}
+                <div className="bg-white rounded-xl p-3 border border-slate-200/80 space-y-2.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      value={docDraft.name}
+                      onChange={(e) => setDocDraft((p) => ({ ...p, name: e.target.value }))}
+                      placeholder="Document Name (e.g. Aadhaar Card)"
+                      className="w-full px-3 py-2 rounded-xl bg-[#F7F9FC] border border-slate-200 text-xs font-semibold text-[#1F2937]"
+                    />
+                    <select
+                      value={docDraft.category}
+                      onChange={(e) => setDocDraft((p) => ({ ...p, category: e.target.value }))}
+                      className="w-full px-3 py-2 rounded-xl bg-[#F7F9FC] border border-slate-200 text-xs font-semibold text-[#1F2937]"
+                    >
+                      {DOC_CATEGORIES.map((cat) => (
+                        <option key={cat} value={cat}>{cat}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                    <input
+                      ref={modalDocInputRef}
+                      type="file"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0] || null;
+                        setDocDraft((p) => ({
+                          ...p,
+                          file: f,
+                          name: p.name || (f ? f.name.replace(/\.[^/.]+$/, "") : ""),
+                        }));
+                      }}
+                      className="flex-1 text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-[#DDF3FF] file:text-[#005A87] hover:file:bg-[#cceafa]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!docDraft.file) {
+                          toast.error("Please select a file first.");
+                          return;
+                        }
+                        const nameToUse = docDraft.name.trim() || docDraft.file.name;
+                        setQueuedDocs((prev) => [...prev, { name: nameToUse, category: docDraft.category, file: docDraft.file! }]);
+                        setDocDraft({ name: "", category: "CKYC", file: null });
+                        if (modalDocInputRef.current) modalDocInputRef.current.value = "";
+                      }}
+                      className="px-3.5 py-2 rounded-xl bg-[#005A87] text-white text-xs font-bold hover:bg-[#00476b] transition-all shrink-0 cursor-pointer"
+                    >
+                      + Attach Doc
+                    </button>
+                  </div>
+                </div>
+
+                {/* Queued Documents to Upload on Save */}
+                {queuedDocs.length > 0 && (
+                  <div className="space-y-1.5">
+                    <p className="text-[10px] font-bold text-[#005A87] uppercase tracking-wider">Ready to Upload ({queuedDocs.length})</p>
+                    {queuedDocs.map((qd, i) => (
+                      <div key={i} className="flex items-center justify-between bg-white px-3 py-2 rounded-xl border border-blue-200 text-xs">
+                        <div className="min-w-0 flex items-center gap-2">
+                          <span className="px-2 py-0.5 rounded bg-blue-50 text-[#005A87] font-bold text-[10px] shrink-0">{qd.category}</span>
+                          <span className="font-bold text-slate-800 truncate">{qd.name}</span>
+                          <span className="text-[10px] text-slate-400 truncate hidden sm:inline">({qd.file.name})</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setQueuedDocs((prev) => prev.filter((_, idx) => idx !== i))}
+                          className="text-rose-600 font-bold text-[11px] hover:underline shrink-0 ml-2"
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* Existing Documents when Editing Client */}
+                {editingClient && (
+                  <div className="space-y-2 pt-1">
+                    <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+                      Existing Documents ({existingDocs.length})
+                    </p>
+                    {existingDocs.length === 0 ? (
+                      <p className="text-xs text-slate-400 italic">No documents uploaded yet.</p>
+                    ) : (
+                      <div className="space-y-2">
+                        {existingDocs.map((doc) => {
+                          const isEditingThis = editingDocId === doc.id;
+                          return (
+                            <div key={doc.id} className="bg-white p-2.5 rounded-xl border border-slate-200 text-xs space-y-2">
+                              {isEditingThis ? (
+                                <div className="space-y-2">
+                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                    <input
+                                      type="text"
+                                      value={editingDocDraft.name}
+                                      onChange={(e) => setEditingDocDraft((p) => ({ ...p, name: e.target.value }))}
+                                      className="w-full px-2.5 py-1.5 rounded-lg bg-[#F7F9FC] border border-slate-200 text-xs font-semibold"
+                                      placeholder="Document name"
+                                    />
+                                    <select
+                                      value={editingDocDraft.category}
+                                      onChange={(e) => setEditingDocDraft((p) => ({ ...p, category: e.target.value }))}
+                                      className="w-full px-2.5 py-1.5 rounded-lg bg-[#F7F9FC] border border-slate-200 text-xs font-semibold"
+                                    >
+                                      {DOC_CATEGORIES.map((cat) => (
+                                        <option key={cat} value={cat}>{cat}</option>
+                                      ))}
+                                    </select>
+                                  </div>
+                                  <div className="flex justify-end gap-2">
+                                    <button
+                                      type="button"
+                                      onClick={() => setEditingDocId(null)}
+                                      className="px-2.5 py-1 rounded-lg border border-slate-200 text-[11px] font-bold text-slate-600 hover:bg-slate-50"
+                                    >
+                                      Cancel
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={async () => {
+                                        if (!editingDocDraft.name.trim()) return;
+                                        try {
+                                          const res = await fetch(`/api/documents/${doc.id}`, {
+                                            method: "PUT",
+                                            headers: { "Content-Type": "application/json" },
+                                            body: JSON.stringify({
+                                              name: editingDocDraft.name.trim(),
+                                              category: editingDocDraft.category,
+                                            }),
+                                          });
+                                          if (!res.ok) throw new Error("Update failed");
+                                          setExistingDocs((prev) =>
+                                            prev.map((d) =>
+                                              d.id === doc.id
+                                                ? { ...d, name: editingDocDraft.name.trim(), category: editingDocDraft.category }
+                                                : d
+                                            )
+                                          );
+                                          setEditingDocId(null);
+                                          toast.success("Document updated!");
+                                        } catch {
+                                          toast.error("Failed to update document.");
+                                        }
+                                      }}
+                                      className="px-2.5 py-1 rounded-lg bg-[#005A87] text-white text-[11px] font-bold hover:bg-[#00476b]"
+                                    >
+                                      Save
+                                    </button>
+                                  </div>
+                                </div>
+                              ) : (
+                                <div className="flex items-center justify-between gap-2">
+                                  <div className="min-w-0 flex items-center gap-2">
+                                    <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-bold text-[10px] shrink-0">
+                                      {normalizeDocCategory(doc.category)}
+                                    </span>
+                                    <span className="font-bold text-slate-800 truncate">{doc.name}</span>
+                                  </div>
+                                  <div className="flex items-center gap-1.5 shrink-0">
+                                    {doc.file_url && (
+                                      <a
+                                        href={doc.file_url}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="px-2 py-1 rounded-lg bg-[#EEF6FF] text-[#0E7AC7] font-bold text-[10px] hover:bg-[#0E7AC7] hover:text-white transition-colors"
+                                      >
+                                        View
+                                      </a>
+                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setEditingDocId(doc.id);
+                                        setEditingDocDraft({
+                                          name: doc.name,
+                                          category: normalizeDocCategory(doc.category),
+                                        });
+                                      }}
+                                      className="px-2 py-1 rounded-lg bg-emerald-50 text-emerald-700 font-bold text-[10px] hover:bg-emerald-600 hover:text-white transition-colors"
+                                    >
+                                      Edit
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={async () => {
+                                        if (!confirm(`Move "${doc.name}" to Recycle Bin?`)) return;
+                                        try {
+                                          const res = await fetch(`/api/documents/${doc.id}`, { method: "DELETE" });
+                                          if (!res.ok) throw new Error("Delete failed");
+                                          setExistingDocs((prev) => prev.filter((d) => d.id !== doc.id));
+                                          toast.success("Document moved to Recycle Bin.");
+                                        } catch {
+                                          toast.error("Failed to delete document.");
+                                        }
+                                      }}
+                                      className="px-2 py-1 rounded-lg bg-rose-50 text-rose-600 font-bold text-[10px] hover:bg-rose-600 hover:text-white transition-colors"
+                                    >
+                                      Delete
+                                    </button>
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>

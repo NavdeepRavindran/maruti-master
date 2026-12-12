@@ -68,6 +68,7 @@ export async function DELETE(
             (d as any).is_deleted !== "true" &&
             !(typeof d.name === "string" && d.name.startsWith("[RECYCLE_BIN]")) &&
             (
+              d.category === "CKYC" ||
               d.category === "KYC / Identity" ||
               d.category === "KYC" ||
               /ckyc|kyc|aadhaar|pan/i.test(d.name || "") ||
@@ -99,5 +100,86 @@ export async function DELETE(
     });
   } catch (err: any) {
     return NextResponse.json({ error: err.message || "Failed to delete document" }, { status: 500 });
+  }
+}
+
+// PUT /api/documents/[id]
+export async function PUT(
+  request: Request,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const { id } = await params;
+  const admin = supabaseAdmin;
+
+  try {
+    if (!admin) throw new Error("No supabaseAdmin");
+    const body = await request.json();
+    const updatePayload: Record<string, any> = {};
+    if (typeof body.name === "string" && body.name.trim()) {
+      updatePayload.name = body.name.trim();
+    }
+    if (typeof body.category === "string" && body.category.trim()) {
+      updatePayload.category = body.category.trim();
+    }
+    if (body.family_member_id !== undefined) {
+      updatePayload.family_member_id = body.family_member_id || null;
+    }
+
+    if (Object.keys(updatePayload).length === 0) {
+      return NextResponse.json({ error: "No valid fields to update" }, { status: 400 });
+    }
+
+    const { data: updated, error } = await admin
+      .from("documents")
+      .update(updatePayload)
+      .eq("id", id)
+      .select()
+      .single();
+
+    if (error) throw error;
+
+    // Re-evaluate client status if KYC category was updated
+    if (updated?.client_id) {
+      try {
+        const { data: allDocs } = await admin
+          .from("documents")
+          .select("category, name, file_name")
+          .eq("client_id", updated.client_id);
+
+        const hasKyc = (allDocs || []).some(
+          (d: any) =>
+            (d as any).is_deleted !== true &&
+            (d as any).is_deleted !== "true" &&
+            !(typeof d.name === "string" && d.name.startsWith("[RECYCLE_BIN]")) &&
+            (
+              d.category === "CKYC" ||
+              d.category === "KYC / Identity" ||
+              d.category === "KYC" ||
+              /ckyc|kyc|aadhaar|pan/i.test(d.name || "") ||
+              /ckyc|kyc|aadhaar|pan/i.test(d.file_name || "")
+            )
+        );
+
+        const { data: cl } = await admin
+          .from("clients")
+          .select("status")
+          .eq("id", updated.client_id)
+          .maybeSingle();
+
+        if (cl && cl.status !== "Inactive") {
+          const targetStatus = hasKyc ? "Active" : "Pending";
+          if (cl.status !== targetStatus) {
+            await admin
+              .from("clients")
+              .update({ status: targetStatus })
+              .eq("id", updated.client_id);
+          }
+        }
+      } catch {}
+    }
+
+    return NextResponse.json({ success: true, document: updated });
+  } catch (err: any) {
+    return NextResponse.json({ error: err.message || "Failed to update document" }, { status: 500 });
   }
 }

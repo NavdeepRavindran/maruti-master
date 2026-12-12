@@ -456,7 +456,31 @@ export default function BirthdaysPage() {
       const raw = (selectedPerson.phone || "").replace(/\D/g, "").replace(/^0+/, "");
       const waNumber = raw.length === 10 ? `91${raw}` : raw;
 
-      // Copy image directly to system clipboard
+      // On mobile browsers, use native Web Share API with the PNG file attached directly
+      // so WhatsApp receives the image and the user only taps Send.
+      const isMobile =
+        typeof navigator !== "undefined" &&
+        /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+
+      if (isMobile && typeof navigator !== "undefined" && typeof navigator.share === "function") {
+        const file = new File(
+          [blob],
+          `${selectedPerson.name.replace(/\s+/g, "_")}_greeting.png`,
+          { type: "image/png" }
+        );
+        if (!navigator.canShare || navigator.canShare({ files: [file] })) {
+          await navigator.share({
+            files: [file],
+            title: `${activeTab === "birthdays" ? "Birthday" : "Anniversary"} Wishes for ${selectedPerson.name}`,
+            text: `${selectedTemplate.tamilWish}\n\n${message}\n\n— ${senderName}`,
+          });
+          setShareStatus("success");
+          toast.success(`Greeting card shared for ${selectedPerson.name}!`);
+          return;
+        }
+      }
+
+      // Desktop fallback: Copy image directly to system clipboard and open WhatsApp chat
       let copied = false;
       try {
         if (typeof navigator !== "undefined" && navigator.clipboard && typeof ClipboardItem !== "undefined") {
@@ -469,8 +493,6 @@ export default function BirthdaysPage() {
         console.warn("Clipboard copy warning:", clipErr);
       }
 
-      // Directly launch WhatsApp conversation to this specific contact number
-      // Completely bypasses generic OS share sheets (e.g. Windows Share dialog)
       const waUrl = waNumber
         ? `https://wa.me/${waNumber}`
         : `https://web.whatsapp.com`;
