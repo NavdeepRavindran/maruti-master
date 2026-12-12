@@ -26,6 +26,7 @@ export interface FormFamilyMember {
   phone: string;
   email?: string;
   occupation?: string;
+  queuedDocs?: Array<{ name: string; category: string; file: File }>;
 }
 
 interface ClientData {
@@ -161,6 +162,7 @@ export default function ClientsPage() {
   const [editingDocId, setEditingDocId] = useState<string | null>(null);
   const [editingDocDraft, setEditingDocDraft] = useState<{ name: string; category: string }>({ name: "", category: "CKYC" });
   const [docDraft, setDocDraft] = useState<{ name: string; category: string; file: File | null }>({ name: "", category: "CKYC", file: null });
+  const [fmDocDrafts, setFmDocDrafts] = useState<Record<number, { name: string; category: string; file: File | null }>>({});
   const modalDocInputRef = useRef<HTMLInputElement>(null);
   const initialEditSnapshotRef = useRef<string | null>(null);
   const [saving, setSaving]         = useState(false);
@@ -494,7 +496,8 @@ setForm(prev => ({
         }
       }
 
-      // Save Family Members if any were added/updated
+      // Save Family Members & upload their per-member queued documents
+      const { token: docToken } = await getAuthTokenAndHeaders();
       if (targetClientId && familyMembers.length > 0) {
         for (const fm of familyMembers) {
           if (!fm.name.trim()) continue;
@@ -506,6 +509,7 @@ setForm(prev => ({
             email: fm.email || null,
             occupation: fm.occupation || "",
           };
+          let savedMemberId = fm.id;
           if (fm.id) {
             await fetch(`/api/clients/${targetClientId}/family/${fm.id}`, {
               method: "PUT",
@@ -513,18 +517,37 @@ setForm(prev => ({
               body: JSON.stringify(fmPayload),
             }).catch(() => {});
           } else {
-            await fetch(`/api/clients/${targetClientId}/family`, {
+            const fmRes = await fetch(`/api/clients/${targetClientId}/family`, {
               method: "POST",
               headers: authHeaders,
               body: JSON.stringify(fmPayload),
-            }).catch(() => {});
+            }).catch(() => null);
+            if (fmRes && fmRes.ok) {
+              const fmData = await fmRes.json().catch(() => null);
+              savedMemberId = fmData?.family_member?.id;
+            }
+          }
+
+          if (savedMemberId && fm.queuedDocs && fm.queuedDocs.length > 0) {
+            for (const qd of fm.queuedDocs) {
+              const fd = new FormData();
+              fd.append("file", qd.file);
+              fd.append("client_id", targetClientId);
+              fd.append("family_member_id", savedMemberId);
+              fd.append("name", qd.name.trim() || qd.file.name);
+              fd.append("category", qd.category || "Others");
+              await fetch("/api/documents", {
+                method: "POST",
+                headers: docToken ? { Authorization: `Bearer ${docToken}` } : {},
+                body: fd,
+              }).catch(() => {});
+            }
           }
         }
       }
 
-      // Upload any queued documents attached during New Client / Edit Client
+      // Upload Self (Primary) queued documents
       if (targetClientId && queuedDocs.length > 0) {
-        const { token: docToken } = await getAuthTokenAndHeaders();
         for (const qd of queuedDocs) {
           const fd = new FormData();
           fd.append("file", qd.file);
@@ -712,6 +735,7 @@ setForm(prev => ({
     setQueuedDocs([]);
     setExistingDocs([]);
     setEditingDocId(null);
+    setFmDocDrafts({});
     initialEditSnapshotRef.current = JSON.stringify({ formData: initialForm, familyMembers: [] });
 
     // Open modal immediately so user sees zero delay
@@ -761,6 +785,7 @@ setForm(prev => ({
     setExistingDocs([]);
     setEditingDocId(null);
     setDocDraft({ name: "", category: "CKYC", file: null });
+    setFmDocDrafts({});
     initialEditSnapshotRef.current = null;
     if (fileInputRef.current) fileInputRef.current.value = "";
     if (modalDocInputRef.current) modalDocInputRef.current.value = "";
@@ -1861,19 +1886,162 @@ setForm(prev => ({
                             />
                           </div>
                         </div>
+
+                        {/* Documents inside this Family Member */}
+                        <div className="pt-2 border-t border-slate-100 space-y-2">
+                          <p className="text-[10px] font-bold text-[#6B7280] uppercase tracking-wider">
+                            Documents for {fm.name.trim() || `Member #${idx + 1}`}
+                          </p>
+                          <div className="bg-[#F7F9FC] rounded-xl p-2.5 border border-slate-200/70 space-y-2">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                              <input
+                                type="text"
+                                value={fmDocDrafts[idx]?.name || ""}
+                                onChange={(e) =>
+                                  setFmDocDrafts((prev) => ({
+                                    ...prev,
+                                    [idx]: {
+                                      name: e.target.value,
+                                      category: prev[idx]?.category || "CKYC",
+                                      file: prev[idx]?.file || null,
+                                    },
+                                  }))
+                                }
+                                placeholder="Doc Name (e.g. Aadhaar)"
+                                className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-[#1F2937]"
+                              />
+                              <select
+                                value={fmDocDrafts[idx]?.category || "CKYC"}
+                                onChange={(e) =>
+                                  setFmDocDrafts((prev) => ({
+                                    ...prev,
+                                    [idx]: {
+                                      name: prev[idx]?.name || "",
+                                      category: e.target.value,
+                                      file: prev[idx]?.file || null,
+                                    },
+                                  }))
+                                }
+                                className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-[#1F2937]"
+                              >
+                                {DOC_CATEGORIES.map((cat) => (
+                                  <option key={cat} value={cat}>{cat}</option>
+                                ))}
+                              </select>
+                            </div>
+                            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                              <input
+                                type="file"
+                                onChange={(e) => {
+                                  const f = e.target.files?.[0] || null;
+                                  setFmDocDrafts((prev) => ({
+                                    ...prev,
+                                    [idx]: {
+                                      name: prev[idx]?.name || (f ? f.name.replace(/\.[^/.]+$/, "") : ""),
+                                      category: prev[idx]?.category || "CKYC",
+                                      file: f,
+                                    },
+                                  }));
+                                }}
+                                className="flex-1 text-[11px] text-slate-600 file:mr-2 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:text-[11px] file:font-bold file:bg-[#DDF3FF] file:text-[#005A87]"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const draft = fmDocDrafts[idx];
+                                  if (!draft?.file) {
+                                    toast.error("Please select a file for this member first.");
+                                    return;
+                                  }
+                                  const docName = (draft.name || "").trim() || draft.file.name;
+                                  const docCat = draft.category || "CKYC";
+                                  setFamilyMembers((prev) =>
+                                    prev.map((m, i) =>
+                                      i === idx
+                                        ? {
+                                            ...m,
+                                            queuedDocs: [
+                                              ...(m.queuedDocs || []),
+                                              { name: docName, category: docCat, file: draft.file! },
+                                            ],
+                                          }
+                                        : m
+                                    )
+                                  );
+                                  setFmDocDrafts((prev) => ({ ...prev, [idx]: { name: "", category: "CKYC", file: null } }));
+                                }}
+                                className="px-3 py-1.5 rounded-lg bg-[#7C6CF6] text-white text-[11px] font-bold hover:bg-[#6858e0] transition-all shrink-0 cursor-pointer"
+                              >
+                                + Attach Member Doc
+                              </button>
+                            </div>
+                          </div>
+
+                          {/* Queued docs for this member */}
+                          {fm.queuedDocs && fm.queuedDocs.length > 0 && (
+                            <div className="space-y-1">
+                              {fm.queuedDocs.map((qd, qIdx) => (
+                                <div key={qIdx} className="flex items-center justify-between bg-[#F7F9FC] px-2.5 py-1.5 rounded-lg border border-indigo-200 text-[11px]">
+                                  <div className="min-w-0 flex items-center gap-1.5">
+                                    <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 font-bold text-[9px] shrink-0">{qd.category}</span>
+                                    <span className="font-bold text-slate-800 truncate">{qd.name}</span>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setFamilyMembers((prev) =>
+                                        prev.map((m, i) =>
+                                          i === idx
+                                            ? { ...m, queuedDocs: (m.queuedDocs || []).filter((_, qi) => qi !== qIdx) }
+                                            : m
+                                        )
+                                      )
+                                    }
+                                    className="text-rose-600 font-bold text-[10px] hover:underline shrink-0 ml-2"
+                                  >
+                                    Remove
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+
+                          {/* Existing docs for this member when editing */}
+                          {editingClient && fm.id && existingDocs.filter((d) => d.family_member_id === fm.id).length > 0 && (
+                            <div className="space-y-1">
+                              {existingDocs
+                                .filter((d) => d.family_member_id === fm.id)
+                                .map((doc) => (
+                                  <div key={doc.id} className="flex items-center justify-between bg-white px-2.5 py-1.5 rounded-lg border border-slate-200 text-[11px]">
+                                    <div className="min-w-0 flex items-center gap-1.5">
+                                      <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-bold text-[9px] shrink-0">
+                                        {normalizeDocCategory(doc.category)}
+                                      </span>
+                                      <span className="font-bold text-slate-800 truncate">{doc.name}</span>
+                                    </div>
+                                    {doc.file_url && (
+                                      <a href={doc.file_url} target="_blank" rel="noreferrer" className="text-[#0E7AC7] font-bold text-[10px] hover:underline shrink-0 ml-2">
+                                        View
+                                      </a>
+                                    )}
+                                  </div>
+                                ))}
+                            </div>
+                          )}
+                        </div>
                       </div>
                     ))}
                   </div>
                 )}
               </div>
 
-              {/* ── Documents Section (Add during create, View & Edit during edit) ── */}
+              {/* ── Self (Primary) Documents Section ── */}
               <div className="border border-slate-200/80 bg-slate-50/50 rounded-2xl p-4 space-y-3">
                 <div className="flex items-center justify-between">
                   <div>
-                    <h3 className="text-xs font-bold text-[#1F2937] uppercase tracking-wider">Documents</h3>
+                    <h3 className="text-xs font-bold text-[#1F2937] uppercase tracking-wider">Self (Primary) Documents</h3>
                     <p className="text-[11px] text-[#6B7280]">
-                      {editingClient ? "View, edit, or upload documents for this client" : "Attach KYC or policy documents while creating client"}
+                      {editingClient ? "View, edit, or upload documents for Self (Primary)" : "Attach KYC or policy documents for Self (Primary)"}
                     </p>
                   </div>
                 </div>
@@ -1954,17 +2122,17 @@ setForm(prev => ({
                   </div>
                 )}
 
-                {/* Existing Documents when Editing Client */}
+                {/* Existing Self Documents when Editing Client */}
                 {editingClient && (
                   <div className="space-y-2 pt-1">
                     <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
-                      Existing Documents ({existingDocs.length})
+                      Existing Self Documents ({existingDocs.filter((d) => !d.family_member_id).length})
                     </p>
-                    {existingDocs.length === 0 ? (
-                      <p className="text-xs text-slate-400 italic">No documents uploaded yet.</p>
+                    {existingDocs.filter((d) => !d.family_member_id).length === 0 ? (
+                      <p className="text-xs text-slate-400 italic">No Self documents uploaded yet.</p>
                     ) : (
                       <div className="space-y-2">
-                        {existingDocs.map((doc) => {
+                        {existingDocs.filter((d) => !d.family_member_id).map((doc) => {
                           const isEditingThis = editingDocId === doc.id;
                           return (
                             <div key={doc.id} className="bg-white p-2.5 rounded-xl border border-slate-200 text-xs space-y-2">

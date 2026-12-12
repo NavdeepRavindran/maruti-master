@@ -190,7 +190,9 @@ export default function ClientProfilePage({
 
   const [viewingFamilyMember, setViewingFamilyMember] = useState<FamilyMember | null>(null);
   const [viewingSelfProfile, setViewingSelfProfile] = useState(false);
-  const [openDocFolders, setOpenDocFolders] = useState<Record<string, boolean>>({});
+  const [selectedDocMemberFolder, setSelectedDocMemberFolder] = useState<"client" | string | null>(null);
+  const [selectedDocCategoryFolder, setSelectedDocCategoryFolder] = useState<string | null>(null);
+  const [selectedProfileCategory, setSelectedProfileCategory] = useState<string | null>(null);
   const [editingModalDocId, setEditingModalDocId] = useState<string | null>(null);
   const [editingModalDocDraft, setEditingModalDocDraft] = useState<{ name: string; category: string }>({ name: "", category: "CKYC" });
   const initialEditFormRef = useRef<string | null>(null);
@@ -211,10 +213,6 @@ export default function ClientProfilePage({
   // Discard Confirmation Modal state (prevents accidental closing on outside clicks)
   const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
   const [discardTarget, setDiscardTarget] = useState<"editClient" | "addFamily" | "editFamily" | null>(null);
-
-  const toggleDocFolder = (key: string) => {
-    setOpenDocFolders((prev) => ({ ...prev, [key]: !prev[key] }));
-  };
 
   const openEditFamilyModal = (fm: FamilyMember) => {
     initialFamilyEditRef.current = JSON.stringify(fm);
@@ -1243,103 +1241,95 @@ export default function ClientProfilePage({
                       </div>
                     );
                   }
-                  return (
-                    <div className="space-y-2.5">
-                      {groupDocsByCategory(memberDocs).map(({ category, meta, docs: catDocs }) => {
-                        const folderKey = `fm_screen:${viewingFamilyMember.id}:${category}`;
-                        const isOpen = Boolean(openDocFolders[folderKey]);
-                        return (
-                          <div key={category} className="rounded-2xl border border-slate-200/80 bg-[#F7F9FC]/40 overflow-hidden">
-                            <button
-                              type="button"
-                              onClick={() => toggleDocFolder(folderKey)}
-                              className="w-full px-4 py-3 bg-white hover:bg-slate-50/80 flex items-center justify-between transition-colors cursor-pointer"
-                            >
-                              <div className="flex items-center gap-2.5">
-                                <span className="text-base">{isOpen ? "📂" : "📁"}</span>
-                                <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${meta.badgeClass}`}>
-                                  {meta.label}
-                                </span>
-                              </div>
-                              <div className="flex items-center gap-2">
-                                <span className="text-[11px] font-semibold text-slate-500">
-                                  {catDocs.length} {catDocs.length === 1 ? "doc" : "docs"}
-                                </span>
-                                <svg
-                                  className={`w-4 h-4 text-slate-400 transition-transform ${isOpen ? "rotate-180" : ""}`}
-                                  fill="none"
-                                  viewBox="0 0 24 24"
-                                  stroke="currentColor"
-                                  strokeWidth={2}
-                                >
-                                  <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
-                                </svg>
-                              </div>
-                            </button>
-                            {isOpen && (
-                              <div className="p-3 grid sm:grid-cols-2 gap-3 border-t border-slate-100">
-                                {catDocs.map((doc) => (
-                                  <div
-                                    key={doc.id}
-                                    className="flex items-center justify-between p-3.5 rounded-2xl bg-white border border-slate-200/90 hover:border-[#0E7AC7] hover:shadow-xs transition-all group"
-                                  >
-                                    <div className="flex items-center gap-3 min-w-0">
-                                      <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-bold text-[11px] shrink-0 ${docColor(doc.file_type)}`}>
-                                        {doc.file_type}
-                                      </div>
-                                      <div className="min-w-0">
-                                        <p className="text-[13px] font-bold text-[#1F2937] truncate group-hover:text-[#005A87] transition-colors" title={doc.name}>
-                                          {doc.name}
-                                        </p>
-                                        <div className="flex items-center gap-2 text-[10px] text-slate-500 font-medium mt-0.5">
-                                          <span>{normalizeDocCategory(doc.category)}</span>
-                                          <span>·</span>
-                                          <span>{formatSize(doc.file_size)}</span>
-                                          <span>·</span>
-                                          <span>{formatDate(doc.created_at)}</span>
-                                        </div>
-                                      </div>
-                                    </div>
-                                    <div className="flex items-center gap-1 shrink-0 ml-2">
-                                      <button
-                                        type="button"
-                                        onClick={() => setViewingDoc(doc)}
-                                        title="View Document"
-                                        className="w-8 h-8 rounded-lg flex items-center justify-center bg-[#EEF6FF] text-[#0E7AC7] hover:bg-[#0E7AC7] hover:text-white transition-all cursor-pointer"
-                                      >
-                                        <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                                          <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                                          <path strokeLinecap="round" strokeLinejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-                                        </svg>
-                                      </button>
-                                      <a
-                                        href={doc.file_url && doc.file_url.length > 5 ? doc.file_url : "#"}
-                                        download={doc.file_name}
-                                        title="Download"
-                                        className="w-8 h-8 rounded-lg flex items-center justify-center bg-[#DDF3FF] text-[#005A87] hover:bg-[#005A87] hover:text-white transition-all cursor-pointer"
-                                      >
-                                        <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                                          <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-                                        </svg>
-                                      </a>
-                                      <button
-                                        type="button"
-                                        onClick={() => deleteDocument(doc.id)}
-                                        title="Delete"
-                                        className="w-8 h-8 rounded-lg flex items-center justify-center bg-[#F7F9FC] text-slate-500 hover:bg-red-50 hover:text-red-600 transition-all cursor-pointer"
-                                      >
-                                        <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                                          <path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                                        </svg>
-                                      </button>
+                  const grouped = groupDocsByCategory(memberDocs);
+                  if (selectedDocCategoryFolder) {
+                    const activeCatGroup = grouped.find((g) => g.category === selectedDocCategoryFolder);
+                    const catDocs = activeCatGroup ? activeCatGroup.docs : [];
+                    return (
+                      <div className="space-y-3">
+                        <div className="flex items-center justify-between bg-[#F7F9FC] px-3.5 py-2.5 rounded-xl border border-slate-200/80">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedDocCategoryFolder(null)}
+                            className="flex items-center gap-1.5 text-xs font-bold text-[#005A87] hover:underline cursor-pointer"
+                          >
+                            <span>←</span>
+                            <span>Back to Categories</span>
+                          </button>
+                          <span className="text-xs font-bold text-slate-700">
+                            📂 {selectedDocCategoryFolder} ({catDocs.length})
+                          </span>
+                        </div>
+                        {catDocs.length === 0 ? (
+                          <div className="p-6 text-center text-xs text-slate-400">No documents in this folder.</div>
+                        ) : (
+                          <div className="grid sm:grid-cols-2 gap-3">
+                            {catDocs.map((doc) => (
+                              <div
+                                key={doc.id}
+                                className="flex items-center justify-between p-3.5 rounded-2xl bg-white border border-slate-200/90 hover:border-[#0E7AC7] hover:shadow-xs transition-all group"
+                              >
+                                <div className="flex items-center gap-3 min-w-0">
+                                  <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-bold text-[11px] shrink-0 ${docColor(doc.file_type)}`}>
+                                    {doc.file_type}
+                                  </div>
+                                  <div className="min-w-0">
+                                    <p className="text-[13px] font-bold text-[#1F2937] truncate group-hover:text-[#005A87] transition-colors" title={doc.name}>
+                                      {doc.name}
+                                    </p>
+                                    <div className="flex items-center gap-2 text-[10px] text-slate-500 font-medium mt-0.5">
+                                      <span>{formatSize(doc.file_size)}</span>
+                                      <span>·</span>
+                                      <span>{formatDate(doc.created_at)}</span>
                                     </div>
                                   </div>
-                                ))}
+                                </div>
+                                <div className="flex items-center gap-1 shrink-0 ml-2">
+                                  <button type="button" onClick={() => setViewingDoc(doc)} title="View Document" className="w-8 h-8 rounded-lg flex items-center justify-center bg-[#EEF6FF] text-[#0E7AC7] hover:bg-[#0E7AC7] hover:text-white transition-all cursor-pointer">
+                                    <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                                      <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                                      <path strokeLinecap="round" strokeLinejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                                    </svg>
+                                  </button>
+                                  <a href={doc.file_url && doc.file_url.length > 5 ? doc.file_url : "#"} download={doc.file_name} title="Download" className="w-8 h-8 rounded-lg flex items-center justify-center bg-[#DDF3FF] text-[#005A87] hover:bg-[#005A87] hover:text-white transition-all cursor-pointer">
+                                    <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                                      <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                                    </svg>
+                                  </a>
+                                  <button type="button" onClick={() => deleteDocument(doc.id)} title="Delete" className="w-8 h-8 rounded-lg flex items-center justify-center bg-[#F7F9FC] text-slate-500 hover:bg-red-50 hover:text-red-600 transition-all cursor-pointer">
+                                    <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                                      <path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                    </svg>
+                                  </button>
+                                </div>
                               </div>
-                            )}
+                            ))}
                           </div>
-                        );
-                      })}
+                        )}
+                      </div>
+                    );
+                  }
+                  return (
+                    <div className="grid sm:grid-cols-2 gap-3">
+                      {grouped.map(({ category, meta, docs: catDocs }) => (
+                        <button
+                          key={category}
+                          type="button"
+                          onClick={() => setSelectedDocCategoryFolder(category)}
+                          className="p-4 rounded-2xl border border-slate-200/80 bg-white hover:border-[#0E7AC7] hover:bg-slate-50/60 flex items-center justify-between transition-all cursor-pointer text-left shadow-2xs"
+                        >
+                          <div className="flex items-center gap-3">
+                            <span className="text-xl">📁</span>
+                            <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${meta.badgeClass}`}>
+                              {meta.label}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2 text-xs font-bold text-slate-500">
+                            <span>{catDocs.length} {catDocs.length === 1 ? "doc" : "docs"}</span>
+                            <span className="text-slate-400">→</span>
+                          </div>
+                        </button>
+                      ))}
                     </div>
                   );
                 })()}
@@ -1494,70 +1484,81 @@ export default function ClientProfilePage({
                       </div>
                     );
                   }
-                  return (
-                    <div className="space-y-2.5">
-                      {groupDocsByCategory(selfDocs).map(({ category, meta, docs: catDocs }) => {
-                        const folderKey = `self_screen:${category}`;
-                        const isOpen = Boolean(openDocFolders[folderKey]);
-                        return (
-                          <div key={category} className="rounded-2xl border border-slate-200/80 bg-[#F7F9FC]/40 overflow-hidden">
-                            <button
-                              type="button"
-                              onClick={() => toggleDocFolder(folderKey)}
-                              className="w-full px-4 py-3 bg-white hover:bg-slate-50/80 flex items-center justify-between transition-colors cursor-pointer"
-                            >
-                              <div className="flex items-center gap-2.5">
-                                <span className="text-base">{isOpen ? "📂" : "📁"}</span>
-                                <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${meta.badgeClass}`}>
-                                  {meta.label}
-                                </span>
-                              </div>
-                              <div className="flex items-center gap-2">
-                                <span className="text-[11px] font-semibold text-slate-500">
-                                  {catDocs.length} {catDocs.length === 1 ? "doc" : "docs"}
-                                </span>
-                                <svg className={`w-4 h-4 text-slate-400 transition-transform ${isOpen ? "rotate-180" : ""}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                                  <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
-                                </svg>
-                              </div>
-                            </button>
-                            {isOpen && (
-                              <div className="p-3 grid sm:grid-cols-2 gap-3 border-t border-slate-100">
-                                {catDocs.map((doc) => (
-                                  <div key={doc.id} className="flex items-center justify-between p-3.5 rounded-2xl bg-white border border-slate-200/90 hover:border-[#0E7AC7] transition-all group">
-                                    <div className="flex items-center gap-3 min-w-0">
-                                      <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-bold text-[11px] shrink-0 ${docColor(doc.file_type)}`}>
-                                        {doc.file_type}
-                                      </div>
-                                      <div className="min-w-0">
-                                        <p className="text-[13px] font-bold text-[#1F2937] truncate" title={doc.name}>{doc.name}</p>
-                                        <div className="flex items-center gap-2 text-[10px] text-slate-500 font-medium mt-0.5">
-                                          <span>{formatSize(doc.file_size)}</span>
-                                          <span>·</span>
-                                          <span>{formatDate(doc.created_at)}</span>
-                                        </div>
-                                      </div>
-                                    </div>
-                                    <div className="flex items-center gap-1 shrink-0 ml-2">
-                                      <button type="button" onClick={() => setViewingDoc(doc)} title="View Document" className="w-8 h-8 rounded-lg flex items-center justify-center bg-[#EEF6FF] text-[#0E7AC7] hover:bg-[#0E7AC7] hover:text-white transition-all cursor-pointer">
-                                        <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                                          <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                                          <path strokeLinecap="round" strokeLinejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-                                        </svg>
-                                      </button>
-                                      <a href={doc.file_url && doc.file_url.length > 5 ? doc.file_url : "#"} download={doc.file_name} title="Download" className="w-8 h-8 rounded-lg flex items-center justify-center bg-[#DDF3FF] text-[#005A87] hover:bg-[#005A87] hover:text-white transition-all cursor-pointer">
-                                        <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                                          <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-                                        </svg>
-                                      </a>
-                                    </div>
+                  const grouped = groupDocsByCategory(selfDocs);
+                  if (selectedProfileCategory) {
+                    const activeCatGroup = grouped.find((g) => g.category === selectedProfileCategory);
+                    const catDocs = activeCatGroup ? activeCatGroup.docs : [];
+                    return (
+                      <div className="space-y-3">
+                        <div className="flex items-center justify-between bg-[#F7F9FC] px-3.5 py-2.5 rounded-xl border border-slate-200/80">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedProfileCategory(null)}
+                            className="flex items-center gap-1.5 text-xs font-bold text-[#005A87] hover:underline cursor-pointer"
+                          >
+                            <span>←</span>
+                            <span>Back to Categories</span>
+                          </button>
+                          <span className="text-xs font-bold text-slate-700">
+                            📂 {selectedProfileCategory} ({catDocs.length})
+                          </span>
+                        </div>
+                        <div className="grid sm:grid-cols-2 gap-3">
+                          {catDocs.map((doc) => (
+                            <div key={doc.id} className="flex items-center justify-between p-3.5 rounded-2xl bg-white border border-slate-200/90 hover:border-[#0E7AC7] transition-all group">
+                              <div className="flex items-center gap-3 min-w-0">
+                                <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-bold text-[11px] shrink-0 ${docColor(doc.file_type)}`}>
+                                  {doc.file_type}
+                                </div>
+                                <div className="min-w-0">
+                                  <p className="text-[13px] font-bold text-[#1F2937] truncate" title={doc.name}>{doc.name}</p>
+                                  <div className="flex items-center gap-2 text-[10px] text-slate-500 font-medium mt-0.5">
+                                    <span>{formatSize(doc.file_size)}</span>
+                                    <span>·</span>
+                                    <span>{formatDate(doc.created_at)}</span>
                                   </div>
-                                ))}
+                                </div>
                               </div>
-                            )}
+                              <div className="flex items-center gap-1 shrink-0 ml-2">
+                                <button type="button" onClick={() => setViewingDoc(doc)} title="View Document" className="w-8 h-8 rounded-lg flex items-center justify-center bg-[#EEF6FF] text-[#0E7AC7] hover:bg-[#0E7AC7] hover:text-white transition-all cursor-pointer">
+                                  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                                    <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                                    <path strokeLinecap="round" strokeLinejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                                  </svg>
+                                </button>
+                                <a href={doc.file_url && doc.file_url.length > 5 ? doc.file_url : "#"} download={doc.file_name} title="Download" className="w-8 h-8 rounded-lg flex items-center justify-center bg-[#DDF3FF] text-[#005A87] hover:bg-[#005A87] hover:text-white transition-all cursor-pointer">
+                                  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                                    <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                                  </svg>
+                                </a>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  }
+                  return (
+                    <div className="grid sm:grid-cols-2 gap-3">
+                      {grouped.map(({ category, meta, docs: catDocs }) => (
+                        <button
+                          key={category}
+                          type="button"
+                          onClick={() => setSelectedProfileCategory(category)}
+                          className="p-4 rounded-2xl border border-slate-200/80 bg-white hover:border-[#0E7AC7] hover:bg-slate-50/60 flex items-center justify-between transition-all cursor-pointer text-left shadow-2xs"
+                        >
+                          <div className="flex items-center gap-3">
+                            <span className="text-xl">📁</span>
+                            <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${meta.badgeClass}`}>
+                              {meta.label}
+                            </span>
                           </div>
-                        );
-                      })}
+                          <div className="flex items-center gap-2 text-xs font-bold text-slate-500">
+                            <span>{catDocs.length} {catDocs.length === 1 ? "doc" : "docs"}</span>
+                            <span className="text-slate-400">→</span>
+                          </div>
+                        </button>
+                      ))}
                     </div>
                   );
                 })()}
@@ -2249,8 +2250,8 @@ export default function ClientProfilePage({
         {/* Documents tab */}
         {activeTab === "docs" && (
           <div className="bg-white rounded-[22px] border border-slate-100 overflow-hidden shadow-sm">
-            <div className="px-5 py-4 border-b border-slate-50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
+            <div className="px-5 py-4 border-b border-slate-50 flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div className="min-w-0">
                 <h2 className="text-xs font-bold text-[#6B7280] uppercase tracking-widest">
                   Documents
                 </h2>
@@ -2259,31 +2260,31 @@ export default function ClientProfilePage({
                 </p>
               </div>
 
-              <div className="flex items-center gap-2 flex-wrap">
+              <div className="flex items-center gap-2 shrink-0 flex-nowrap overflow-x-auto">
                 {/* Active / Recycle Bin Sub-tabs */}
-                <div className="flex items-center p-1 bg-[#F7F9FC] rounded-xl border border-slate-100 text-xs font-bold">
+                <div className="flex items-center p-1 bg-[#F7F9FC] rounded-xl border border-slate-100 text-xs font-bold shrink-0">
                   <button
                     type="button"
                     onClick={() => setDocSubTab("active")}
-                    className={`px-3 py-1.5 rounded-lg transition-all ${
+                    className={`px-2.5 py-1.5 rounded-lg whitespace-nowrap transition-all ${
                       docSubTab === "active"
                         ? "bg-white text-[#005A87] shadow-xs"
                         : "text-[#6B7280] hover:text-[#1F2937]"
                     }`}
                   >
-                    Active Documents ({docs.length})
+                    Active ({docs.length})
                   </button>
                   <button
                     type="button"
                     onClick={() => setDocSubTab("recycle_bin")}
-                    className={`px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition-all ${
+                    className={`px-2.5 py-1.5 rounded-lg flex items-center gap-1 whitespace-nowrap transition-all ${
                       docSubTab === "recycle_bin"
                         ? "bg-white text-rose-600 shadow-xs"
                         : "text-[#6B7280] hover:text-[#1F2937]"
                     }`}
                   >
                     <span>🗑️</span>
-                    <span>Recycle Bin ({recycledDocs.length})</span>
+                    <span>Bin ({recycledDocs.length})</span>
                   </button>
                 </div>
 
@@ -2296,14 +2297,14 @@ export default function ClientProfilePage({
                         file_size: 0,
                         file_url: "",
                         family_member_id:
-                          docFilterMember !== "all" && docFilterMember !== "client"
-                            ? docFilterMember
+                          selectedDocMemberFolder && selectedDocMemberFolder !== "client"
+                            ? selectedDocMemberFolder
                             : "",
-                        category: "",
+                        category: selectedDocCategoryFolder || "CKYC",
                       });
                       setShowDocModal(true);
                     }}
-                    className="flex items-center gap-1.5 px-3.5 h-9 bg-[#005A87] text-white rounded-xl text-xs font-bold hover:bg-[#00476b] transition-all active:scale-95 shadow-xs"
+                    className="flex items-center gap-1.5 px-3.5 h-9 bg-[#005A87] text-white rounded-xl text-xs font-bold hover:bg-[#00476b] transition-all active:scale-95 shadow-xs whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     <svg
                       className="w-3 h-3"
@@ -2344,7 +2345,11 @@ export default function ClientProfilePage({
                 <div className="px-5 py-2.5 bg-[#F7F9FC] border-b border-slate-100 flex items-center gap-2 overflow-x-auto">
                   <span className="text-[11px] font-bold text-[#6B7280] shrink-0 mr-1">Filter By:</span>
                   <button
-                    onClick={() => setDocFilterMember("all")}
+                    onClick={() => {
+                      setDocFilterMember("all");
+                      setSelectedDocMemberFolder(null);
+                      setSelectedDocCategoryFolder(null);
+                    }}
                     className={`px-3 py-1 rounded-xl text-xs font-bold transition-all shrink-0 ${
                       docFilterMember === "all"
                         ? "bg-[#005A87] text-white shadow-xs"
@@ -2354,7 +2359,11 @@ export default function ClientProfilePage({
                     All Documents ({docs.length})
                   </button>
                   <button
-                    onClick={() => setDocFilterMember("client")}
+                    onClick={() => {
+                      setDocFilterMember("client");
+                      setSelectedDocMemberFolder("client");
+                      setSelectedDocCategoryFolder(null);
+                    }}
                     className={`px-3 py-1 rounded-xl text-xs font-bold transition-all shrink-0 ${
                       docFilterMember === "client"
                         ? "bg-[#005A87] text-white shadow-xs"
@@ -2366,7 +2375,11 @@ export default function ClientProfilePage({
                   {family.map((f) => (
                     <button
                       key={f.id}
-                      onClick={() => setDocFilterMember(f.id)}
+                      onClick={() => {
+                        setDocFilterMember(f.id);
+                        setSelectedDocMemberFolder(f.id);
+                        setSelectedDocCategoryFolder(null);
+                      }}
                       className={`px-3 py-1 rounded-xl text-xs font-bold transition-all shrink-0 ${
                         docFilterMember === f.id
                           ? "bg-[#7C6CF6] text-white shadow-xs"
@@ -2523,31 +2536,196 @@ export default function ClientProfilePage({
                         );
                       };
 
-                      return (
-                        <>
-                          {/* ── Primary Client Section ── */}
-                          {showClientGroup && (
-                            <div className="border border-slate-200/80 rounded-2xl bg-white overflow-hidden shadow-xs">
-                              <div className="px-4 sm:px-5 py-3 bg-gradient-to-r from-blue-50/60 to-white border-b border-slate-100 flex items-center justify-between gap-3">
-                                <div className="flex items-center gap-2.5 min-w-0">
-                                  <div className="w-8 h-8 rounded-lg bg-[#005A87] text-white flex items-center justify-center font-bold text-xs shrink-0 shadow-xs">
-                                    {client.name?.[0]?.toUpperCase()}
-                                  </div>
-                                  <div className="flex items-center gap-2 flex-wrap min-w-0">
-                                    <h3 className="text-xs font-bold text-[#1F2937] uppercase tracking-wider truncate">
-                                      {capitalizeWords(client.name)}
-                                    </h3>
-                                    <span className="text-[10px] font-bold text-[#005A87] bg-[#DDF3FF] px-2 py-0.5 rounded-full shrink-0">
-                                      Self / Client
-                                    </span>
-                                    <span className="text-[11px] font-semibold text-[#6B7280] shrink-0">
-                                      ({clientDocs.length} {clientDocs.length === 1 ? "doc" : "docs"})
-                                    </span>
-                                  </div>
-                                </div>
+                      const activeMemberKey = selectedDocMemberFolder;
+                      const activeCategoryKey = selectedDocCategoryFolder;
+
+                      // Level 3: Files inside Member -> Category
+                      if (activeMemberKey && activeCategoryKey) {
+                        const isSelf = activeMemberKey === "client";
+                        const fmObj = !isSelf ? family.find((f) => f.id === activeMemberKey) : null;
+                        const memberDisplayName = isSelf
+                          ? capitalizeWords(client.name)
+                          : fmObj
+                          ? formatFamilyName(fmObj.name)
+                          : "Member";
+                        const memberDocsList = isSelf
+                          ? clientDocs
+                          : docs.filter((d) => d.family_member_id === activeMemberKey);
+                        const catGroup = groupDocsByCategory(memberDocsList).find(
+                          (g) => g.category === activeCategoryKey
+                        );
+                        const catDocs = catGroup ? catGroup.docs : [];
+
+                        return (
+                          <div className="space-y-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2 bg-[#F7F9FC] px-4 py-3 rounded-2xl border border-slate-200/80">
+                              <div className="flex items-center gap-2 text-xs font-bold">
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedDocCategoryFolder(null)}
+                                  className="text-[#005A87] hover:underline flex items-center gap-1 cursor-pointer"
+                                >
+                                  ← Back
+                                </button>
+                                <span className="text-slate-300">|</span>
                                 <button
                                   type="button"
                                   onClick={() => {
+                                    setSelectedDocMemberFolder(null);
+                                    setSelectedDocCategoryFolder(null);
+                                  }}
+                                  className="text-slate-500 hover:text-[#005A87] cursor-pointer"
+                                >
+                                  Documents
+                                </button>
+                                <span className="text-slate-400">/</span>
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedDocCategoryFolder(null)}
+                                  className="text-slate-600 hover:text-[#005A87] cursor-pointer"
+                                >
+                                  {memberDisplayName}
+                                </button>
+                                <span className="text-slate-400">/</span>
+                                <span className="text-[#005A87]">📂 {activeCategoryKey}</span>
+                              </div>
+                              <span className="text-[11px] font-bold text-slate-500">
+                                {catDocs.length} {catDocs.length === 1 ? "file" : "files"}
+                              </span>
+                            </div>
+
+                            <div className="border border-slate-200/80 rounded-2xl bg-white overflow-hidden divide-y divide-slate-100">
+                              {catDocs.length === 0 ? (
+                                <div className="py-8 text-center text-xs text-slate-400">
+                                  No documents in {activeCategoryKey}.
+                                </div>
+                              ) : (
+                                catDocs.map((doc) => renderDocRow(doc))
+                              )}
+                            </div>
+                          </div>
+                        );
+                      }
+
+                      // Level 2: Categories inside selected Member Folder
+                      if (activeMemberKey) {
+                        const isSelf = activeMemberKey === "client";
+                        const fmObj = !isSelf ? family.find((f) => f.id === activeMemberKey) : null;
+                        const memberDisplayName = isSelf
+                          ? capitalizeWords(client.name)
+                          : fmObj
+                          ? formatFamilyName(fmObj.name)
+                          : "Member";
+                        const memberDocsList = isSelf
+                          ? clientDocs
+                          : docs.filter((d) => d.family_member_id === activeMemberKey);
+                        const grouped = groupDocsByCategory(memberDocsList);
+
+                        return (
+                          <div className="space-y-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2 bg-[#F7F9FC] px-4 py-3 rounded-2xl border border-slate-200/80">
+                              <div className="flex items-center gap-2 text-xs font-bold">
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedDocMemberFolder(null)}
+                                  className="text-[#005A87] hover:underline flex items-center gap-1 cursor-pointer"
+                                >
+                                  ← Back
+                                </button>
+                                <span className="text-slate-300">|</span>
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedDocMemberFolder(null)}
+                                  className="text-slate-500 hover:text-[#005A87] cursor-pointer"
+                                >
+                                  Documents
+                                </button>
+                                <span className="text-slate-400">/</span>
+                                <span className="text-[#005A87]">📂 {memberDisplayName}</span>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setDocForm({
+                                    name: `${memberDisplayName} Document`,
+                                    file_name: "",
+                                    file_size: 0,
+                                    file_url: "",
+                                    family_member_id: isSelf ? "" : activeMemberKey,
+                                    category: "CKYC",
+                                  });
+                                  setShowDocModal(true);
+                                }}
+                                className="px-3 py-1 rounded-xl bg-[#005A87] text-white text-[11px] font-bold hover:bg-[#00476b] cursor-pointer"
+                              >
+                                + Upload Doc
+                              </button>
+                            </div>
+
+                            {grouped.length === 0 ? (
+                              <div className="py-8 text-center rounded-2xl border border-dashed border-slate-200 text-xs text-slate-400">
+                                No documents uploaded for {memberDisplayName} yet.
+                              </div>
+                            ) : (
+                              <div className="grid sm:grid-cols-2 gap-3">
+                                {grouped.map(({ category, meta, docs: catDocs }) => (
+                                  <button
+                                    key={category}
+                                    type="button"
+                                    onClick={() => setSelectedDocCategoryFolder(category)}
+                                    className="p-4 rounded-2xl border border-slate-200/80 bg-white hover:border-[#0E7AC7] hover:bg-slate-50/70 flex items-center justify-between transition-all cursor-pointer text-left shadow-2xs"
+                                  >
+                                    <div className="flex items-center gap-3">
+                                      <span className="text-2xl">📁</span>
+                                      <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${meta.badgeClass}`}>
+                                        {meta.label}
+                                      </span>
+                                    </div>
+                                    <div className="flex items-center gap-2 text-xs font-bold text-slate-500">
+                                      <span>{catDocs.length} {catDocs.length === 1 ? "doc" : "docs"}</span>
+                                      <span className="text-slate-400">→</span>
+                                    </div>
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      }
+
+                      // Level 1: Member Folders List (Name -> Category -> Files)
+                      return (
+                        <div className="space-y-2.5">
+                          {showClientGroup && (
+                            <div
+                              onClick={() => {
+                                setSelectedDocMemberFolder("client");
+                                setSelectedDocCategoryFolder(null);
+                              }}
+                              className="p-4 rounded-2xl border border-slate-200/80 bg-white hover:border-[#0E7AC7] hover:bg-blue-50/20 flex items-center justify-between gap-3 transition-all cursor-pointer shadow-2xs group"
+                            >
+                              <div className="flex items-center gap-3 min-w-0">
+                                <span className="text-2xl shrink-0">📁</span>
+                                <div className="w-9 h-9 rounded-xl bg-[#005A87] text-white flex items-center justify-center font-bold text-xs shrink-0">
+                                  {client.name?.[0]?.toUpperCase()}
+                                </div>
+                                <div className="flex items-center gap-2 flex-wrap min-w-0">
+                                  <h3 className="text-xs font-bold text-[#1F2937] uppercase tracking-wider truncate group-hover:text-[#005A87]">
+                                    {capitalizeWords(client.name)}
+                                  </h3>
+                                  <span className="text-[10px] font-bold text-[#005A87] bg-[#DDF3FF] px-2 py-0.5 rounded-full shrink-0">
+                                    Self / Client
+                                  </span>
+                                  <span className="text-[11px] font-semibold text-[#6B7280] shrink-0">
+                                    ({clientDocs.length} {clientDocs.length === 1 ? "doc" : "docs"})
+                                  </span>
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-2 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
                                     setDocForm({
                                       name: `${client.name} Document`,
                                       file_name: "",
@@ -2558,94 +2736,52 @@ export default function ClientProfilePage({
                                     });
                                     setShowDocModal(true);
                                   }}
-                                  className="flex items-center gap-1 px-2.5 h-7 sm:h-8 rounded-xl bg-[#005A87] hover:bg-[#00476b] text-white text-[11px] font-bold transition-all shadow-xs shrink-0"
+                                  className="px-3 h-8 rounded-xl bg-[#005A87] hover:bg-[#00476b] text-white text-[11px] font-bold transition-all cursor-pointer"
                                 >
-                                  <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
-                                  </svg>
-                                  <span>+ Upload Doc</span>
+                                  + Upload Doc
                                 </button>
+                                <span className="text-slate-400 font-bold text-sm group-hover:text-[#005A87]">→</span>
                               </div>
-
-                              {clientDocs.length === 0 ? (
-                                <div className="py-6 text-center px-4 bg-slate-50/30">
-                                  <p className="text-xs font-medium text-slate-400">
-                                    No documents uploaded for {capitalizeWords(client.name)} yet.
-                                  </p>
-                                </div>
-                              ) : (
-                                <div className="p-3 sm:p-4 space-y-2.5 bg-slate-50/40">
-                                  {groupDocsByCategory(clientDocs).map(({ category, meta, docs: catDocs }) => {
-                                    const folderKey = `tab:client:${category}`;
-                                    const isOpen = Boolean(openDocFolders[folderKey]);
-                                    return (
-                                      <div key={category} className="rounded-xl border border-slate-200/80 bg-white overflow-hidden">
-                                        <button
-                                          type="button"
-                                          onClick={() => toggleDocFolder(folderKey)}
-                                          className="w-full px-4 py-2.5 bg-[#F7F9FC] hover:bg-slate-100/70 flex items-center justify-between transition-colors cursor-pointer"
-                                        >
-                                          <div className="flex items-center gap-2">
-                                            <span className="text-sm">{isOpen ? "📂" : "📁"}</span>
-                                            <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${meta.badgeClass}`}>
-                                              {meta.label}
-                                            </span>
-                                          </div>
-                                          <div className="flex items-center gap-2">
-                                            <span className="text-[11px] font-semibold text-[#6B7280]">
-                                              {catDocs.length} {catDocs.length === 1 ? "doc" : "docs"}
-                                            </span>
-                                            <svg className={`w-3.5 h-3.5 text-slate-400 transition-transform ${isOpen ? "rotate-180" : ""}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                                              <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
-                                            </svg>
-                                          </div>
-                                        </button>
-                                        {isOpen && (
-                                          <div className="divide-y divide-slate-100 border-t border-slate-100">
-                                            {catDocs.map((doc) => renderDocRow(doc))}
-                                          </div>
-                                        )}
-                                      </div>
-                                    );
-                                  })}
-                                </div>
-                              )}
                             </div>
                           )}
 
-                          {/* ── Family Members Individual Sections ── */}
                           {membersToShow.map((fm) => {
                             const fmDocs = docs.filter((d) => d.family_member_id === fm.id);
                             return (
-                              <div key={fm.id} className="border border-slate-200/80 rounded-2xl bg-white overflow-hidden shadow-xs">
-                                <div className="px-4 sm:px-5 py-3 bg-gradient-to-r from-purple-50/60 to-white border-b border-slate-100 flex items-center justify-between gap-3">
-                                  <div className="flex items-center gap-2.5 min-w-0">
-                                    {fm.photo_url ? (
-                                      <img
-                                        src={fm.photo_url}
-                                        alt={fm.name}
-                                        className="w-8 h-8 rounded-lg object-cover shrink-0 ring-1 ring-slate-200 shadow-xs"
-                                      />
-                                    ) : (
-                                      <div className={`w-8 h-8 rounded-lg bg-gradient-to-br ${getGradient(fm.name)} text-white flex items-center justify-center font-bold text-xs shrink-0 shadow-xs`}>
-                                        {fm.name?.[0]?.toUpperCase()}
-                                      </div>
-                                    )}
-                                    <div className="flex items-center gap-2 flex-wrap min-w-0">
-                                      <h3 className="text-xs font-bold text-[#1F2937] uppercase tracking-wider truncate">
-                                        {formatFamilyName(fm.name)}
-                                      </h3>
-                                      <span className="text-[10px] font-bold text-[#7C6CF6] bg-[#7C6CF6]/10 px-2 py-0.5 rounded-full shrink-0">
-                                        {fm.relationship}
-                                      </span>
-                                      <span className="text-[11px] font-semibold text-[#6B7280] shrink-0">
-                                        ({fmDocs.length} {fmDocs.length === 1 ? "doc" : "docs"})
-                                      </span>
+                              <div
+                                key={fm.id}
+                                onClick={() => {
+                                  setSelectedDocMemberFolder(fm.id);
+                                  setSelectedDocCategoryFolder(null);
+                                }}
+                                className="p-4 rounded-2xl border border-slate-200/80 bg-white hover:border-[#7C6CF6] hover:bg-purple-50/20 flex items-center justify-between gap-3 transition-all cursor-pointer shadow-2xs group"
+                              >
+                                <div className="flex items-center gap-3 min-w-0">
+                                  <span className="text-2xl shrink-0">📁</span>
+                                  {fm.photo_url ? (
+                                    <img src={fm.photo_url} alt={fm.name} className="w-9 h-9 rounded-xl object-cover shrink-0 ring-1 ring-slate-200" />
+                                  ) : (
+                                    <div className={`w-9 h-9 rounded-xl bg-gradient-to-br ${getGradient(fm.name)} text-white flex items-center justify-center font-bold text-xs shrink-0`}>
+                                      {fm.name?.[0]?.toUpperCase()}
                                     </div>
+                                  )}
+                                  <div className="flex items-center gap-2 flex-wrap min-w-0">
+                                    <h3 className="text-xs font-bold text-[#1F2937] uppercase tracking-wider truncate group-hover:text-[#7C6CF6]">
+                                      {formatFamilyName(fm.name)}
+                                    </h3>
+                                    <span className="text-[10px] font-bold text-[#7C6CF6] bg-[#7C6CF6]/10 px-2 py-0.5 rounded-full shrink-0">
+                                      {fm.relationship}
+                                    </span>
+                                    <span className="text-[11px] font-semibold text-[#6B7280] shrink-0">
+                                      ({fmDocs.length} {fmDocs.length === 1 ? "doc" : "docs"})
+                                    </span>
                                   </div>
+                                </div>
+                                <div className="flex items-center gap-2 shrink-0">
                                   <button
                                     type="button"
-                                    onClick={() => {
+                                    onClick={(e) => {
+                                      e.stopPropagation();
                                       setDocForm({
                                         name: `${formatFamilyName(fm.name)} Document`,
                                         file_name: "",
@@ -2656,62 +2792,16 @@ export default function ClientProfilePage({
                                       });
                                       setShowDocModal(true);
                                     }}
-                                    className="flex items-center gap-1 px-2.5 h-7 sm:h-8 rounded-xl bg-[#7C6CF6] hover:bg-[#6858e0] text-white text-[11px] font-bold transition-all shadow-xs shrink-0"
+                                    className="px-3 h-8 rounded-xl bg-[#7C6CF6] hover:bg-[#6858e0] text-white text-[11px] font-bold transition-all cursor-pointer"
                                   >
-                                    <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                                      <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
-                                    </svg>
-                                    <span>+ Upload Doc</span>
+                                    + Upload Doc
                                   </button>
+                                  <span className="text-slate-400 font-bold text-sm group-hover:text-[#7C6CF6]">→</span>
                                 </div>
-
-                                {fmDocs.length === 0 ? (
-                                  <div className="py-6 text-center px-4 bg-slate-50/30">
-                                    <p className="text-xs font-medium text-slate-400">
-                                      No documents uploaded for {formatFamilyName(fm.name)} yet.
-                                    </p>
-                                  </div>
-                                ) : (
-                                  <div className="p-3 sm:p-4 space-y-2.5 bg-slate-50/40">
-                                    {groupDocsByCategory(fmDocs).map(({ category, meta, docs: catDocs }) => {
-                                      const folderKey = `tab:${fm.id}:${category}`;
-                                      const isOpen = Boolean(openDocFolders[folderKey]);
-                                      return (
-                                        <div key={category} className="rounded-xl border border-slate-200/80 bg-white overflow-hidden">
-                                          <button
-                                            type="button"
-                                            onClick={() => toggleDocFolder(folderKey)}
-                                            className="w-full px-4 py-2.5 bg-[#F7F9FC] hover:bg-slate-100/70 flex items-center justify-between transition-colors cursor-pointer"
-                                          >
-                                            <div className="flex items-center gap-2">
-                                              <span className="text-sm">{isOpen ? "📂" : "📁"}</span>
-                                              <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${meta.badgeClass}`}>
-                                                {meta.label}
-                                              </span>
-                                            </div>
-                                            <div className="flex items-center gap-2">
-                                              <span className="text-[11px] font-semibold text-[#6B7280]">
-                                                {catDocs.length} {catDocs.length === 1 ? "doc" : "docs"}
-                                              </span>
-                                              <svg className={`w-3.5 h-3.5 text-slate-400 transition-transform ${isOpen ? "rotate-180" : ""}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                                                <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
-                                              </svg>
-                                            </div>
-                                          </button>
-                                          {isOpen && (
-                                            <div className="divide-y divide-slate-100 border-t border-slate-100">
-                                              {catDocs.map((doc) => renderDocRow(doc))}
-                                            </div>
-                                          )}
-                                        </div>
-                                      );
-                                    })}
-                                  </div>
-                                )}
                               </div>
                             );
                           })}
-                        </>
+                        </div>
                       );
                     })()}
                   </div>
