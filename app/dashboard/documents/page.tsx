@@ -182,34 +182,8 @@ export default function DocumentsPage() {
   const [categoryItems, setCategoryItems] = useState<CategoryConfig[]>(DEFAULT_CATEGORIES);
 
   const fetchCategories = async () => {
-    try {
-      const res = await fetch("/api/settings");
-      if (res.ok) {
-        const data = await res.json();
-        if (Array.isArray(data.categories) && data.categories.length > 0) {
-          const list: CategoryConfig[] = [];
-          data.categories.forEach((name: string, i: number) => {
-            const def = DEFAULT_CATEGORIES.find(c => c.key.toLowerCase() === name.toLowerCase());
-            if (def) {
-              list.push(def);
-            } else {
-              const pal = PRESET_PALETTES[i % PRESET_PALETTES.length];
-              list.push({
-                key: name,
-                label: name,
-                color: pal.color,
-                bg: pal.bg,
-                borderColor: pal.borderColor,
-              });
-            }
-          });
-          dynamicCategories = list;
-          setCategoryItems(list);
-        }
-      }
-    } catch (e) {
-      console.error("Failed to load settings categories:", e);
-    }
+    dynamicCategories = [...DEFAULT_CATEGORIES];
+    setCategoryItems(DEFAULT_CATEGORIES);
   };
 
   useEffect(() => {

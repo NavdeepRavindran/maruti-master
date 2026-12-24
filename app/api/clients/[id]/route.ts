@@ -116,6 +116,7 @@ export async function GET(
 
     const hasKyc = activeDocs.some(
       (d: any) =>
+        d.category === "CKYC" ||
         d.category === "KYC / Identity" ||
         d.category === "KYC" ||
         /ckyc|kyc|aadhaar|pan/i.test(d.name || "") ||

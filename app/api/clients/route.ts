@@ -136,6 +136,7 @@ export async function GET(request: Request) {
         if (d.client_id && !isDeleted) {
           docCounts[d.client_id] = (docCounts[d.client_id] || 0) + 1;
           const isKyc = (
+            d.category === "CKYC" ||
             d.category === "KYC / Identity" ||
             d.category === "KYC" ||
             /ckyc|kyc|aadhaar|pan/i.test(d.name || "") ||

@@ -130,6 +130,7 @@ export async function POST(request: Request) {
 
     // Automatically mark client Active upon KYC upload (unless client is Inactive)
     const isKyc = (
+      category === "CKYC" ||
       category === "KYC / Identity" ||
       category === "KYC" ||
       /ckyc|kyc|aadhaar|pan/i.test(name) ||

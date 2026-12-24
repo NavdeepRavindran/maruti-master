@@ -1600,6 +1600,7 @@ export default function ClientProfilePage({
                   !d.is_deleted &&
                   !(typeof d.name === "string" && d.name.startsWith("[RECYCLE_BIN]")) &&
                   (
+                    d.category === "CKYC" ||
                     d.category === "KYC / Identity" ||
                     d.category === "KYC" ||
                     /ckyc|kyc|aadhaar|pan/i.test(d.name) ||
@@ -1691,6 +1692,7 @@ export default function ClientProfilePage({
             !d.is_deleted &&
             !(typeof d.name === "string" && d.name.startsWith("[RECYCLE_BIN]")) &&
             (
+              d.category === "CKYC" ||
               d.category === "KYC / Identity" ||
               d.category === "KYC" ||
               /ckyc|kyc|aadhaar|pan/i.test(d.name) ||
